@@ -6,4 +6,5 @@ export type PosProduct = {
   stockQuantity: string;
   trackStock: boolean;
   quickSale: boolean;
+  categoryName: string | null;
 };

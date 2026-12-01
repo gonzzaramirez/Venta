@@ -1,4 +1,4 @@
-import { desc, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { PageHeader } from '@/components/layout/page-header';
@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
-import { sales } from '@/db/schema';
+import { sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { formatARS } from '@/lib/format';
 
@@ -21,8 +21,18 @@ export default async function SalesHistoryPage() {
 
   const rows = await withTenant(tenantId, (tx) =>
     tx
-      .select()
+      .select({
+        id: sales.id,
+        number: sales.number,
+        soldAt: sales.soldAt,
+        status: sales.status,
+        discountCents: sales.discountCents,
+        totalCents: sales.totalCents,
+        cashierName: users.name,
+        cashierEmail: users.email,
+      })
       .from(sales)
+      .innerJoin(users, eq(sales.userId, users.id))
       .where(sql`${sales.tenantId} = ${tenantId}`)
       .orderBy(desc(sales.soldAt))
       .limit(100),
@@ -42,7 +52,8 @@ export default async function SalesHistoryPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-24">Venta</TableHead>
-                <TableHead>Fecha</TableHead>
+                <TableHead>Fecha y hora</TableHead>
+                <TableHead>Cajero</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Descuento</TableHead>
                 <TableHead className="text-right">Total</TableHead>
@@ -51,7 +62,7 @@ export default async function SalesHistoryPage() {
             <TableBody>
               {rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
                     Todavía no registraste ventas.
                   </TableCell>
                 </TableRow>
@@ -60,6 +71,10 @@ export default async function SalesHistoryPage() {
                   <TableRow key={sale.id}>
                     <TableCell className="font-mono text-sm tabular-nums">#{sale.number}</TableCell>
                     <TableCell>{sale.soldAt.toLocaleString('es-AR')}</TableCell>
+                    <TableCell>
+                      <p className="font-medium">{sale.cashierName ?? 'Sin nombre'}</p>
+                      <p className="text-xs text-muted-foreground">{sale.cashierEmail}</p>
+                    </TableCell>
                     <TableCell>
                       <Badge variant={sale.status === 'completed' ? 'secondary' : 'outline'}>
                         {sale.status === 'completed' ? 'Completada' : 'Anulada'}

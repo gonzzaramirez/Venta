@@ -34,6 +34,8 @@ S14. "hay un archivo en la raiz del proyecto DESING.MD necesito que lo uses de r
 
 S16. "/ventas no tiene sentido\nRework de todo porfavor\n\nnueva venta tiene que tener el atajo V \nY ahi construir un nuevo modal ultra rapido para buscar productos. escanear producto, registrar venta metodos de pagos\nluego en /ventas mejorar toda la vista \n\nY al dar cobrar sale este error\n## Error Type\nRuntime Error\n## Error Message\nProducto no encontrado\n at <anonymous> (lib\\sales.ts:33:27) ..."
 
+S17. "Al realizar la venta que salga un toast. instale la libreria de este toast https://goey-toast.vercel.app/ … más data analítica de cuándo se registra una venta, qué usuario registró la venta, a qué hora. Los productos, editarlos, darlos de baja, aumentar el stock, auditoría de productos … logs de productos, cuando se agregan, quién lo agregó, cuándo … un par de temas. Solo cambian el color de shadcn … https://tweakcn.com/ … cambias en tiempo real, y queda guardado en el local storage. … cierre de caja coincide con todas las ventas registradas el día de hoy y si no … un badge … atención, hay tanta diferencia … categorizar los productos … categorías dentro de la vista de productos … filtrar por categorías … estadísticas ver cuántas categorías se vende … modal de vender … los atajos de flechita no funcionan y … agregar el filtro de categorías."
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -76,6 +78,14 @@ S16. "/ventas no tiene sentido\nRework de todo porfavor\n\nnueva venta tiene que
 - T38 — [S16] Rehacer /ventas como hub de ventas (resumen + CTA + recientes). Route: inline. Risk: none. Status: done.
 - T39 — [S16] Actualizar atajos/ayuda/command palette a la nueva venta. Route: inline. Risk: none. Status: done.
 - T40 — [S16] Verificación: tsc, lint, tests, build, smoke de escaneo y cobro. Route: inline. Risk: none. Status: done (detalle en L30).
+- T41 — [S17] Goey Toast: wrapper, mount global y toast al cobrar. Route: inline. Risk: none. Status: done.
+- T42 — [S17] Temas de color shadcn en tiempo real con localStorage (tweakcn-style). Route: inline. Risk: none. Status: done.
+- T43 — [S17] Analítica de ventas: cajero, hora, detalle y auditoría de venta. Route: inline. Risk: none. Status: done.
+- T44 — [S17] Diferencia de caja: esperado vs contado, badge de atención y último cierre. Route: inline. Risk: none. Status: done.
+- T45 — [S17] Categorías: CRUD dentro de productos, filtro por categoría y selector en alta/edición. Route: delegated direct (1 writer). Risk: none. Status: done.
+- T46 — [S17] Productos: edición, baja, ajuste de stock y auditoría visible. Route: delegated direct (1 writer). Risk: none. Status: done.
+- T47 — [S17] Estadísticas por categoría en reportes y filtro de categoría en QuickSale. Route: inline. Risk: none. Status: done.
+- T48 — [S17] Verificación: tsc, lint, tests, build y smoke. Route: inline. Risk: none. Status: done (detalle en L32).
 
 ## Log
 
@@ -138,3 +148,7 @@ L28 (verbatim): "/ventas no tiene sentido\nRework de todo porfavor\n\nnueva vent
 L29: 2026-12-01 — Causa del error: `quickProducts` del layout filtraba solo `active`, sin `tenantId`; con el rol postgres (superuser) RLS no aplica y el modal listaba productos de otros tenants, que `createSale` luego rechazaba. Corregido con `eq(products.tenantId, ctx.tenantId)`. Plan S16: provider global de venta, atajo V, QuickSale modal (escaneo/búsqueda + Enter + F1–F5 pagos + F9 cobrar), `/ventas` como hub de resumen y accesos, y actualización de atajos/command palette.
 
 L30: 2026-12-01 — S16 implementado. `SaleProvider` global en el layout; `V` abre la venta desde cualquier pantalla (Topbar, dashboard, command palette). `QuickSale` reemplaza al POS viejo: búsqueda/escáner autofocus, Enter agrega el resultado, flechas navegan, F1–F6 eligen pago, F9 cobra, Esc limpia/cierra; búsqueda exacta por código de barras tiene prioridad. `/ventas` ahora es un hub con hero “Escaneá. Enter. Cobrá.”, CTA grande, resumen del día, estado de caja y últimas ventas. El sidebar pasó a “Ventas”. Se eliminó `PosClient` y el tipo pasó a `lib/pos.ts`. Bug raíz corregido: `quickProducts` no filtraba tenant; ahora usa `and(eq(tenantId), eq(active))`, por lo que el modal solo ve productos del comercio. El modal se cierra al cobrar y el hub muestra “Venta registrada”. Verificación: tsc 0, lint 0 errores (7 warnings), tests 10/10, build 0, smoke con 0 errores; escaneo de barcode 7790000000002, Enter, F2 (Débito), F9, venta creada y redirección a /ventas?sold=1 con modal cerrado.
+
+L31: 2026-12-01 — S17 implementado. Goey Toast montado global (sound off, snappy) y `SaleSuccessToast` dispara “Venta registrada” al volver con `sold=1`. Temas de color en vivo: `THEME_PRESETS` (Wise, Violeta, Océano, Ámbar) con `ThemeScript` anti-flash, `ThemeSwitcher` en topbar y persistencia `venta-theme` en localStorage. Analítica: `sales` ahora registra un `audit_log` `sale.created`; historial y últimas ventas muestran cajero y hora. Caja: último cierre muestra esperado vs contado, diferencia y badge “Atención” si no coincide; se reabrió la caja demo tras la prueba. Categorías/productos: CRUD de categorías dentro de Productos, selector en alta/edición, filtro por categoría, edición, ajuste de stock, baja lógica y auditoría visible con actor/fecha. Reportes suma “Ventas por categoría”. QuickSale suma filtro por categoría y flechas corregidas en el input.
+
+L32: 2026-12-01 — Verificación final: `tsc` 0, lint 0 errores (7 warnings de registry), tests 10/10, build 0. Migración nueva `audit_log.user_id ON DELETE SET NULL` generada y aplicada para que la auditoría sobreviva a la baja de usuarios. Smoke en browser: categorías, menú de acciones de producto, tema Violeta persistente, toast visible, diferencia de caja ($400), estadísticas por categoría y flechas del QuickSale. Commit pendiente.

@@ -35,6 +35,7 @@ export function QuickSale({
 }) {
   const [search, setSearch] = useState('');
   const [highlight, setHighlight] = useState(0);
+  const [category, setCategory] = useState('all');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [method, setMethod] = useState('cash');
   const [discount, setDiscount] = useState('0');
@@ -45,13 +46,23 @@ export function QuickSale({
     searchRef.current?.focus();
   }, []);
 
+  const categoryNames = useMemo(
+    () =>
+      Array.from(
+        new Set(products.map((product) => product.categoryName).filter((name): name is string => Boolean(name))),
+      ),
+    [products],
+  );
+
   const results = useMemo(() => {
+    const pool =
+      category === 'all' ? products : products.filter((product) => product.categoryName === category);
     const query = search.trim().toLowerCase();
     if (!query) {
-      return products.filter((product) => product.quickSale).slice(0, 8);
+      return pool.filter((product) => product.quickSale).slice(0, 8);
     }
-    const exact = products.find((product) => product.barcode?.toLowerCase() === query);
-    const matches = products.filter(
+    const exact = pool.find((product) => product.barcode?.toLowerCase() === query);
+    const matches = pool.filter(
       (product) =>
         product.name.toLowerCase().includes(query) ||
         (product.barcode ?? '').toLowerCase().includes(query),
@@ -60,7 +71,7 @@ export function QuickSale({
       return [exact, ...matches.filter((product) => product.id !== exact.id)].slice(0, 8);
     }
     return matches.slice(0, 8);
-  }, [products, search]);
+  }, [category, products, search]);
 
   const activeIndex = Math.min(highlight, Math.max(0, results.length - 1));
 
@@ -123,21 +134,11 @@ export function QuickSale({
         event.preventDefault();
         setSearch('');
         searchRef.current?.focus();
-        return;
-      }
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        setHighlight((current) => Math.min(current + 1, Math.max(0, results.length - 1)));
-        return;
-      }
-      if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        setHighlight((current) => Math.max(0, current - 1));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cart.length, results.length, search]);
+  }, [cart.length, search]);
 
   const subtotalCents = cart.reduce((sum, line) => sum + line.salePriceCents * line.quantity, 0);
   const discountCents = Math.max(0, Math.round((Number(discount.replace(',', '.')) || 0) * 100));
@@ -164,6 +165,14 @@ export function QuickSale({
                 const product = results[activeIndex];
                 if (product) add(product);
               }
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setHighlight((current) => Math.min(current + 1, Math.max(0, results.length - 1)));
+              }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setHighlight((current) => Math.max(0, current - 1));
+              }
             }}
             placeholder="Escaneá un código o buscá por nombre..."
             ref={searchRef}
@@ -189,6 +198,36 @@ export function QuickSale({
             <Kbd>Esc</Kbd> limpiar
           </span>
         </div>
+
+        {categoryNames.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => {
+                setCategory('all');
+                setHighlight(0);
+              }}
+              size="xs"
+              type="button"
+              variant={category === 'all' ? 'default' : 'outline'}
+            >
+              Todas
+            </Button>
+            {categoryNames.map((name) => (
+              <Button
+                key={name}
+                onClick={() => {
+                  setCategory(name);
+                  setHighlight(0);
+                }}
+                size="xs"
+                type="button"
+                variant={category === name ? 'default' : 'outline'}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        ) : null}
 
         {results.length === 0 ? (
           <div className="rounded-[10px] border border-dashed border-border bg-fog/60 p-8 text-center text-sm text-muted-foreground">

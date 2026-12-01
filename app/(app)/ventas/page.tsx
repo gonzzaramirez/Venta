@@ -1,17 +1,18 @@
-import { desc, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { ArrowRight, History, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { NewSaleButton } from '@/components/sales/new-sale-button';
+import { SaleSuccessToast } from '@/components/sales/sale-success-toast';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
-import { cashSessions, sales } from '@/db/schema';
+import { cashSessions, sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { formatARS } from '@/lib/format';
 
@@ -57,8 +58,11 @@ export default async function SalesPage({
         totalCents: sales.totalCents,
         soldAt: sales.soldAt,
         status: sales.status,
+        cashierName: users.name,
+        cashierEmail: users.email,
       })
       .from(sales)
+      .innerJoin(users, eq(sales.userId, users.id))
       .where(sql`${sales.tenantId} = ${tenantId}`)
       .orderBy(desc(sales.soldAt))
       .limit(8),
@@ -77,6 +81,7 @@ export default async function SalesPage({
         }
       />
 
+      <SaleSuccessToast sold={sold === '1'} />
       {sold === '1' ? (
         <div className="mb-4 flex items-center gap-2 rounded-[10px] border border-lime-voltage/60 bg-linen-mist px-4 py-3 text-sm font-medium text-forest-ink">
           <span className="size-2 rounded-full bg-forest-ink" />
@@ -171,6 +176,7 @@ export default async function SalesPage({
               <TableRow>
                 <TableHead>Venta</TableHead>
                 <TableHead>Hora</TableHead>
+                <TableHead>Cajero</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Total</TableHead>
               </TableRow>
@@ -178,7 +184,7 @@ export default async function SalesPage({
             <TableBody>
               {recent.length === 0 ? (
                 <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={4}>
+                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={5}>
                     Todavía no hay ventas. Abrí la primera con <span className="font-mono">V</span>.
                   </TableCell>
                 </TableRow>
@@ -188,6 +194,10 @@ export default async function SalesPage({
                     <TableCell className="font-mono font-medium tabular-nums">#{sale.number}</TableCell>
                     <TableCell className="font-mono text-muted-foreground tabular-nums">
                       {sale.soldAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium">{sale.cashierName ?? 'Sin nombre'}</p>
+                      <p className="text-xs text-muted-foreground">{sale.cashierEmail}</p>
                     </TableCell>
                     <TableCell>
                       <Badge variant={sale.status === 'completed' ? 'secondary' : 'outline'}>

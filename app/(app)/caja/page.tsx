@@ -1,4 +1,4 @@
-import { and, desc, isNull, sql } from 'drizzle-orm';
+import { and, desc, isNotNull, isNull, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { closeCashSession, openCashSession } from '@/app/actions/cash';
@@ -44,6 +44,20 @@ export default async function CashPage() {
   const byMethod = session ? await salesInSession(tenantId, session.id) : [];
   const soldCents = byMethod.reduce((sum, row) => sum + (row.totalCents ?? 0), 0);
   const expectedCents = (session?.openingAmountCents ?? 0) + soldCents;
+
+  const [lastClosed] = await withTenant(tenantId, (tx) =>
+    tx
+      .select()
+      .from(cashSessions)
+      .where(and(sql`${cashSessions.tenantId} = ${tenantId}`, isNotNull(cashSessions.closedAt)))
+      .orderBy(desc(cashSessions.openedAt))
+      .limit(1),
+  );
+  const lastByMethod = lastClosed ? await salesInSession(tenantId, lastClosed.id) : [];
+  const lastSoldCents = lastByMethod.reduce((sum, row) => sum + (row.totalCents ?? 0), 0);
+  const lastExpectedCents = (lastClosed?.openingAmountCents ?? 0) + lastSoldCents;
+  const lastCountedCents = lastClosed?.closingAmountCents ?? 0;
+  const lastDifferenceCents = lastCountedCents - lastExpectedCents;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -152,6 +166,48 @@ export default async function CashPage() {
           </Card>
         </div>
       )}
+
+      {lastClosed ? (
+        <Card className="mt-6">
+          <CardHeader className="flex-row items-start justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle>Último cierre</CardTitle>
+              <CardDescription>
+                {lastClosed.openedAt.toLocaleString('es-AR')} →{' '}
+                {lastClosed.closedAt?.toLocaleString('es-AR')}
+              </CardDescription>
+            </div>
+            <Badge variant={lastDifferenceCents === 0 ? 'secondary' : 'destructive'}>
+              {lastDifferenceCents === 0
+                ? 'Caja cuadrada'
+                : `Atención: diferencia de ${formatARS(Math.abs(lastDifferenceCents))}`}
+            </Badge>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <p className="text-sm text-muted-foreground">Esperado</p>
+                <p className="font-mono text-2xl font-semibold tabular-nums">{formatARS(lastExpectedCents)}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Contado</p>
+                <p className="font-mono text-2xl font-semibold tabular-nums">{formatARS(lastCountedCents)}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Diferencia</p>
+                <p
+                  className={`font-mono text-2xl font-semibold tabular-nums ${
+                    lastDifferenceCents === 0 ? 'text-forest-ink' : 'text-destructive'
+                  }`}
+                >
+                  {lastDifferenceCents > 0 ? '+' : ''}
+                  {formatARS(lastDifferenceCents)}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

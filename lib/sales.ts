@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { withTenant } from '@/db';
-import { products, saleItems, salePayments, sales, stockMovements } from '@/db/schema';
+import { auditLog, products, saleItems, salePayments, sales, stockMovements } from '@/db/schema';
 
 export type CartItem = { productId: string; quantity: number };
 export type PaymentMethod = 'cash' | 'debit' | 'credit' | 'transfer' | 'mercadopago' | 'other';
@@ -79,6 +79,21 @@ export async function registerSale(input: {
     }
 
     await tx.insert(salePayments).values({ tenantId, saleId: sale.id, method, amountCents: totalCents });
+    await tx.insert(auditLog).values({
+      tenantId,
+      userId,
+      action: 'sale.created',
+      entity: 'sale',
+      entityId: sale.id,
+      metadata: {
+        number: sale.number,
+        totalCents,
+        discountCents,
+        method,
+        itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+        items: priced.map((p) => ({ productId: p.item.productId, name: p.name, quantity: p.item.quantity })),
+      },
+    });
     return sale;
   });
 }

@@ -411,7 +411,7 @@ export const auditLog = pgTable.withRLS(
   {
     id: uuidId(),
     tenantId: tenantIdColumn(),
-    userId: uuid('user_id').references(() => users.id),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     action: text('action').notNull(),
     entity: text('entity').notNull(),
     entityId: text('entity_id'),

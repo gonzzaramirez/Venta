@@ -1,13 +1,13 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Keyboard, Plus, Search, Wallet } from 'lucide-react';
+import { Keyboard, Plus, Search } from 'lucide-react';
 import { CommandPalette } from '@/components/keyboard/command-palette';
 import { ShortcutsDialog } from '@/components/keyboard/shortcuts-dialog';
 import { useSale } from '@/components/sales/sale-provider';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { ThemeSwitcher } from '@/components/theme/theme-switcher';
+import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
@@ -118,10 +118,7 @@ export function Topbar() {
           >
             <Keyboard />
           </Button>
-          <Link href="/caja" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-            <Wallet />
-            Caja
-          </Link>
+          <ThemeSwitcher />
           <Button onClick={openSale} size="sm">
             <Plus />
             Nueva venta

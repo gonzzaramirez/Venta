@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { PageHeader } from '@/components/layout/page-header';
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
-import { products, saleItems, sales } from '@/db/schema';
+import { categories, products, saleItems, sales } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { formatARS, formatNumber } from '@/lib/format';
 
@@ -57,6 +57,22 @@ export default async function ReportsPage() {
       .groupBy(saleItems.nameSnapshot)
       .orderBy(sql`3 desc`)
       .limit(6),
+  );
+
+  const byCategory = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        name: sql<string>`coalesce(${categories.name}, 'Sin categoría')`,
+        units: sql<number>`sum(${saleItems.quantity})::int`,
+        totalCents: sql<number>`sum(${saleItems.subtotalCents})::int`,
+      })
+      .from(saleItems)
+      .leftJoin(products, eq(saleItems.productId, products.id))
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .where(sql`${saleItems.tenantId} = ${tenantId}`)
+      .groupBy(sql`coalesce(${categories.name}, 'Sin categoría')`)
+      .orderBy(sql`3 desc`)
+      .limit(8),
   );
 
   const lowStock = await withTenant(tenantId, (tx) =>
@@ -162,6 +178,41 @@ export default async function ReportsPage() {
                 </TableRow>
               ) : (
                 topProducts.map((row) => (
+                  <TableRow key={row.name}>
+                    <TableCell className="font-medium">{row.name}</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{row.units}</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{formatARS(row.totalCents)}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Ventas por categoría</CardTitle>
+          <CardDescription>Qué familias de productos mueven el comercio.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Categoría</TableHead>
+                <TableHead className="text-right">Unidades</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {byCategory.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={3} className="h-20 text-center text-muted-foreground">
+                    Todavía no hay ventas por categoría.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                byCategory.map((row) => (
                   <TableRow key={row.name}>
                     <TableCell className="font-medium">{row.name}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums">{row.units}</TableCell>

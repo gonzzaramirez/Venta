@@ -6,7 +6,7 @@ import { Topbar } from '@/components/layout/topbar';
 import { SaleProvider } from '@/components/sales/sale-provider';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { withTenant } from '@/db';
-import { products, tenants } from '@/db/schema';
+import { categories, products, tenants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 
 export const instant = false;
@@ -31,8 +31,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         stockQuantity: products.stockQuantity,
         trackStock: products.trackStock,
         quickSale: products.quickSale,
+        categoryName: categories.name,
       })
       .from(products)
+      .leftJoin(categories, eq(products.categoryId, categories.id))
       .where(and(eq(products.tenantId, ctx.tenantId!), eq(products.active, true)))
       .orderBy(desc(products.quickSale), products.name),
   );

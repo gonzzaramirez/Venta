@@ -13,7 +13,12 @@ export function salesInSession(tenantId: string, sessionId: string) {
       .from(salePayments)
       .innerJoin(sales, sql`${salePayments.saleId} = ${sales.id}`)
       .where(
-        sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= (select opened_at from cash_sessions where id = ${sessionId})`,
+        sql`${sales.tenantId} = ${tenantId}
+          and ${sales.soldAt} >= (select opened_at from cash_sessions where id = ${sessionId})
+          and (
+            (select closed_at from cash_sessions where id = ${sessionId}) is null
+            or ${sales.soldAt} <= (select closed_at from cash_sessions where id = ${sessionId})
+          )`,
       )
       .groupBy(salePayments.method),
   );

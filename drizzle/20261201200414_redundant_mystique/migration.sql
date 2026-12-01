@@ -1,0 +1,1 @@
+ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_user_id_users_id_fkey", ADD CONSTRAINT "audit_log_user_id_users_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL;
