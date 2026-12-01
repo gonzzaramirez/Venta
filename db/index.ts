@@ -5,7 +5,7 @@ import { relations } from './relations';
 
 const connectionString = process.env.DATABASE_URL;
 
-if (!connectionString) {
+if (!connectionString && process.env.NEXT_PHASE !== 'phase-production-build') {
   throw new Error('DATABASE_URL is not set');
 }
 

@@ -1,0 +1,101 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-venta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-venta}
+      POSTGRES_DB: ${POSTGRES_DB:-venta}
+      TZ: America/Argentina/Buenos_Aires
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-venta} -d ${POSTGRES_DB:-venta}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.24.1-p1
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-venta}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-venta}
+      DB_NAME: ${POSTGRES_DB:-venta}
+      LISTEN_ADDR: 0.0.0.0
+      LISTEN_PORT: 6432
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: ${PGBOUNCER_MAX_CLIENT_CONN:-200}
+      DEFAULT_POOL_SIZE: ${PGBOUNCER_DEFAULT_POOL_SIZE:-20}
+      MAX_PREPARED_STATEMENTS: 100
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits,options
+      ADMIN_USERS: ${POSTGRES_USER:-venta}
+    ports:
+      - "${PGBOUNCER_PORT:-6432}:6432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U ${POSTGRES_USER:-venta} -d ${POSTGRES_DB:-venta}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  migrate:
+    build:
+      context: .
+      target: migrator
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DIRECT_URL: postgres://${POSTGRES_USER:-venta}:${POSTGRES_PASSWORD:-venta}@postgres:5432/${POSTGRES_DB:-venta}
+      DATABASE_URL: postgres://${POSTGRES_USER:-venta}:${POSTGRES_PASSWORD:-venta}@postgres:5432/${POSTGRES_DB:-venta}
+    command: ["npm", "run", "db:migrate"]
+
+  app:
+    build:
+      context: .
+      target: runner
+    restart: unless-stopped
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-venta}:${POSTGRES_PASSWORD:-venta}@pgbouncer:6432/${POSTGRES_DB:-venta}
+      DIRECT_URL: postgres://${POSTGRES_USER:-venta}:${POSTGRES_PASSWORD:-venta}@postgres:5432/${POSTGRES_DB:-venta}
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-change-me-in-production-32-chars}
+      AUTH_TRUST_HOST: ${AUTH_TRUST_HOST:-true}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AUTH_GOOGLE_ID: ${AUTH_GOOGLE_ID:-${GOOGLE_CLIENT_ID:-}}
+      AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-${GOOGLE_CLIENT_SECRET:-}}
+      MOCK_AUTH: ${MOCK_AUTH:-false}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  postgres_data:
