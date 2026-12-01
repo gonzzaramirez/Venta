@@ -24,7 +24,7 @@ S9. "Listo ya hice .env y puse la base de datos" / "Así que puedes seguir itera
 
 ## Tasks
 
-- T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit pending).
+- T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
 - T2 — [S2,S6] Login con Google: upsert de usuario por `google_sub`, resolución de rol (sin membership = dueño) y aceptación de invitaciones por email. Route: inline. Risk: item 2 (auth/permisos). Status: pending.
 - T3 — [S7] Onboarding paso a paso: crear comercio (nombre, dirección, logo, imagen) e invitar empleados por Gmail. Route: inline. Risk: none. Status: pending.
 - T4 — [S8,S5] Carga de mercadería: categorías y productos con los campos pedidos, UI simple. Route: inline. Risk: none. Status: pending.
@@ -44,4 +44,6 @@ L4 (verbatim): "Listo ya hice .env y puse la base de datos \n DATABASE_URL=\"pos
 
 L5: 2026-12-01 — La conexión falló porque la base `venta` no existía; se creó con `CREATE DATABASE venta`. `DIRECT_URL` tenía el placeholder `postgres://user:pass...` del example; se ajustó al string local. `npx drizzle-kit migrate` aplicó la migración inicial (20 tablas, 16 políticas RLS). Nota: el usuario `postgres` es superuser, por lo que RLS no se aplica en desarrollo; hace falta un rol no-superuser para probar el aislamiento. Se creó la rama `feat/pos-mvp` desde `main`.
 
-L6: 2026-12-01 — Decisión de arquitectura: Auth.js v5 (`next-auth@beta`) con Google y sesión JWT sin adapter, para no agregar tablas de sesión; la identidad propia vive en `users.googleSub` y el rol se resuelve desde `memberships` + `invitations`. Pendiente verificar compatibilidad con Next 16.4.6 contra el paquete instalado.
+L6: 2026-12-01 — Decisión de arquitectura: Auth.js v5 (`next-auth@beta` 5.0.0-beta.32) con Google y sesión JWT sin adapter, para no agregar tablas de sesión; la identidad propia vive en `users.googleSub` y el rol se resuelve desde `memberships` + `invitations`. Verificado: instala sin vulnerabilidades y pasa typecheck con Next 16.4.6.
+
+L7: 2026-12-01 — T2 implementado: `auth.ts`, `app/api/auth/[...nextauth]/route.ts`, `lib/accounts.ts`, `lib/auth-context.ts`, `app/login/page.tsx`, `test/accounts.test.ts`. `npm test`: 2/2 pass contra DB local (identidad sin invitación = sin membership; invitación aceptada crea membership employee). `npx tsc --noEmit`: exit 0. Bug corregido: `defineRelations` en RC necesita `from/to` explícitos; sin ellos falla en runtime aunque typecheck pase. `npm run lint` sigue con 2 errores preexistentes en `components/ui/halo-button.tsx` (no tocados). Credenciales de Google y AUTH_SECRET están vacías en `.env`, así que el flujo OAuth real no se pudo probar.
