@@ -7,7 +7,6 @@
 import {
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -226,18 +225,6 @@ export function HaloButton({
   /** Spinner fades in only after outer `layout` width animation finishes (avoids leading the expansion). */
   const [trailingRevealReady, setTrailingRevealReady] = useState(false)
   const reduceMotion = useReducedMotion() ?? false
-  const isLoadingRef = useRef(isLoading)
-  isLoadingRef.current = isLoading
-
-  useEffect(() => {
-    if (!isLoading) {
-      setTrailingRevealReady(false)
-      return
-    }
-    if (reduceMotion) {
-      setTrailingRevealReady(true)
-    }
-  }, [isLoading, reduceMotion])
 
   /** If layout completion never fires (e.g. zero delta), still reveal the spinner. */
   useEffect(() => {
@@ -329,7 +316,7 @@ export function HaloButton({
       layout={!reduceMotion}
       transition={reduceMotion ? undefined : { layout: layoutSpring }}
       onLayoutAnimationComplete={() => {
-        if (isLoadingRef.current && !reduceMotion) {
+        if (isLoading && !reduceMotion) {
           setTrailingRevealReady(true)
         }
       }}

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Nav } from '@/components/nav';
 import { redirect } from 'next/navigation';
 import { PosClient } from '@/components/pos/pos-client';
+import { HaloPolishedNotification } from '@/components/ui/halo-notification';
 import { withTenant } from '@/db';
 import { products } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
@@ -33,22 +34,30 @@ export default async function SalesPage({
   );
 
   return (
-    <main className="min-h-screen bg-neutral-50 px-6 py-12">
+    <main className="min-h-screen bg-background px-6 py-12">
       <div className="mx-auto max-w-6xl">
         <Nav />
-        <div className="flex items-end justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">Vender</h1>
-            <p className="mt-1 text-sm text-neutral-600">Dos golpes de teclado y la venta queda registrada.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Vender</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Dos golpes de teclado y la venta queda registrada.</p>
           </div>
-          <Link href="/productos" className="text-sm font-medium text-neutral-900 underline underline-offset-4">
+          <Link
+            className="text-sm font-medium text-foreground underline decoration-border underline-offset-4 hover:text-primary"
+            href="/productos"
+          >
             Mercadería
           </Link>
         </div>
         {sold === '1' && (
-          <p className="mt-4 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">
-            Venta registrada.
-          </p>
+          <HaloPolishedNotification
+            className="mt-4"
+            politeness="status"
+            rimVariant="success"
+            slideFrom="top"
+            title="Venta registrada."
+            translucent={false}
+          />
         )}
         <div className="mt-8">
           <PosClient products={quickProducts} />

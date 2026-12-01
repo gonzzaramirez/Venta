@@ -1,7 +1,20 @@
 import { eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { saveBranding, createTenant, finishEmployees, inviteEmployee } from '@/app/actions/onboarding';
-import { Field } from '@/components/ui/field';
+import { TextField as Field } from '@/components/forms/text-field';
+import { HaloBadge } from '@/components/ui/halo-badge';
+import { HaloButton } from '@/components/ui/halo-button';
+import { HaloCard, HaloCardButton } from '@/components/ui/halo-card';
+import { HaloField, HaloFieldContent, HaloFieldLabel } from '@/components/ui/halo-field';
+import { HaloProgress } from '@/components/ui/halo-progress';
+import {
+  HaloSelect,
+  HaloSelectContent,
+  HaloSelectItem,
+  HaloSelectTrailingIndicator,
+  HaloSelectTrigger,
+  HaloSelectValue,
+} from '@/components/ui/halo-select';
 import { db } from '@/db';
 import { tenants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
@@ -12,20 +25,36 @@ const steps = ['Comercio', 'Imagen', 'Equipo', 'Mercadería'];
 
 function Shell({ step, children }: { step: number; children: React.ReactNode }) {
   return (
-    <main className="flex min-h-screen justify-center bg-neutral-50 px-6 py-16">
+    <main className="flex min-h-screen justify-center bg-background px-6 py-16">
       <div className="w-full max-w-xl">
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">Venta</h1>
-        <p className="mt-1 text-sm text-neutral-600">Configurá tu comercio en cuatro pasos.</p>
-        <ol className="mt-8 flex gap-2">
-          {steps.map((label, index) => (
-            <li
-              key={label}
-              className={`h-1 flex-1 rounded-full ${index <= step ? 'bg-neutral-900' : 'bg-neutral-200'}`}
-              aria-label={label}
-            />
-          ))}
-        </ol>
-        <div className="mt-8 rounded-xl border border-neutral-200 bg-white p-8 shadow-sm">{children}</div>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Venta</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Configurá tu comercio en cuatro pasos.</p>
+          </div>
+          <HaloBadge interactive={false} tabularNums translucent={false} variant="secondary">
+            {step + 1}/{steps.length}
+          </HaloBadge>
+        </div>
+
+        <HaloProgress
+          aria-label={`Paso ${step + 1} de ${steps.length}: ${steps[step]}`}
+          className="mt-8"
+          label={steps[step]}
+          max={steps.length}
+          translucent={false}
+          value={step + 1}
+        />
+
+        <HaloCard
+          aria-label={steps[step]}
+          className="mt-8"
+          interactive={false}
+          padding="lg"
+          translucent={false}
+        >
+          <div className="flex flex-col gap-5">{children}</div>
+        </HaloCard>
       </div>
     </main>
   );
@@ -38,18 +67,19 @@ export default async function OnboardingPage() {
   if (!ctx.tenantId) {
     return (
       <Shell step={0}>
-        <h2 className="text-lg font-semibold text-neutral-900">Tu comercio</h2>
-        <p className="mt-1 text-sm text-neutral-600">Empezá con los datos básicos.</p>
-        <form action={createTenant} className="mt-6 flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-lg font-semibold text-foreground">Tu comercio</h2>
+          <p className="text-sm text-muted-foreground">Empezá con los datos básicos.</p>
+        </div>
+        <form action={createTenant} className="flex flex-col gap-4">
           <Field label="Nombre del comercio" name="name" placeholder="Kiosco La Esquina" required />
           <Field label="Dirección" name="address" placeholder="Av. Rivadavia 1234" />
           <Field label="CUIT (opcional)" name="cuit" placeholder="20-12345678-9" />
-          <button
-            type="submit"
-            className="rounded-lg bg-neutral-900 px-4 py-3 text-sm font-medium text-white hover:bg-neutral-800"
-          >
-            Continuar
-          </button>
+          <div className="pt-1">
+            <HaloButton translucent={false} type="submit">
+              Continuar
+            </HaloButton>
+          </div>
         </form>
       </Shell>
     );
@@ -61,14 +91,18 @@ export default async function OnboardingPage() {
   if (tenant.onboardingStep === 'branding') {
     return (
       <Shell step={1}>
-        <h2 className="text-lg font-semibold text-neutral-900">Imagen de tu comercio</h2>
-        <p className="mt-1 text-sm text-neutral-600">Podés dejarlo para después.</p>
-        <form action={saveBranding} className="mt-6 flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-lg font-semibold text-foreground">Imagen de tu comercio</h2>
+          <p className="text-sm text-muted-foreground">Podés dejarlo para después.</p>
+        </div>
+        <form action={saveBranding} className="flex flex-col gap-4">
           <Field label="URL del logo" name="logoUrl" placeholder="https://..." defaultValue={tenant.logoUrl ?? ''} />
           <Field label="URL de la imagen" name="imageUrl" placeholder="https://..." defaultValue={tenant.imageUrl ?? ''} />
-          <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-3 text-sm font-medium text-white hover:bg-neutral-800">
-            Continuar
-          </button>
+          <div className="pt-1">
+            <HaloButton translucent={false} type="submit">
+              Continuar
+            </HaloButton>
+          </div>
         </form>
       </Shell>
     );
@@ -77,25 +111,37 @@ export default async function OnboardingPage() {
   if (tenant.onboardingStep === 'employees') {
     return (
       <Shell step={2}>
-        <h2 className="text-lg font-semibold text-neutral-900">Tu equipo</h2>
-        <p className="mt-1 text-sm text-neutral-600">Invitá por email de Google a quienes van a vender.</p>
-        <form action={inviteEmployee} className="mt-6 flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-lg font-semibold text-foreground">Tu equipo</h2>
+          <p className="text-sm text-muted-foreground">Invitá por email de Google a quienes van a vender.</p>
+        </div>
+        <form action={inviteEmployee} className="flex flex-col gap-4">
           <Field label="Email de Google" name="email" type="email" placeholder="empleado@gmail.com" required />
-          <label className="flex flex-col gap-2 text-sm text-neutral-700">
-            <span className="font-medium text-neutral-900">Rol</span>
-            <select name="role" className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-neutral-900 outline-none focus:border-neutral-900">
-              <option value="employee">Empleado</option>
-              <option value="admin">Administrador</option>
-            </select>
-          </label>
-          <button type="submit" className="rounded-lg border border-neutral-300 px-4 py-3 text-sm font-medium text-neutral-900 hover:bg-neutral-50">
-            Agregar empleado
-          </button>
+          <HaloField>
+            <HaloFieldLabel htmlFor="role">Rol</HaloFieldLabel>
+            <HaloFieldContent>
+              <HaloSelect defaultValue="employee" name="role" placeholder="Elegí un rol" translucent={false}>
+                <HaloSelectTrigger id="role">
+                  <HaloSelectValue />
+                  <HaloSelectTrailingIndicator />
+                </HaloSelectTrigger>
+                <HaloSelectContent>
+                  <HaloSelectItem value="employee">Empleado</HaloSelectItem>
+                  <HaloSelectItem value="admin">Administrador</HaloSelectItem>
+                </HaloSelectContent>
+              </HaloSelect>
+            </HaloFieldContent>
+          </HaloField>
+          <div className="pt-1">
+            <HaloCardButton type="submit" variant="secondary">
+              Agregar empleado
+            </HaloCardButton>
+          </div>
         </form>
-        <form action={finishEmployees} className="mt-4">
-          <button type="submit" className="text-sm font-medium text-neutral-900 underline underline-offset-4">
+        <form action={finishEmployees}>
+          <HaloCardButton type="submit" variant="secondary">
             Ya cargué mi equipo, continuar
-          </button>
+          </HaloCardButton>
         </form>
       </Shell>
     );
