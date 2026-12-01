@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import {
+  Activity,
   BarChart3,
   History,
   LayoutDashboard,
@@ -9,7 +10,6 @@ import {
   ShoppingCart,
   Truck,
   UserCog,
-  Users,
   Wallet,
 } from 'lucide-react';
 import { useSale } from '@/components/sales/sale-provider';
@@ -30,9 +30,9 @@ const navigation = [
   { href: '/ventas/historial', label: 'Historial de ventas', icon: History, shortcut: 'H' },
   { href: '/caja', label: 'Caja', icon: Wallet, shortcut: 'A' },
   { href: '/productos', label: 'Productos', icon: Package, shortcut: 'P' },
-  { href: '/clientes', label: 'Clientes', icon: Users, shortcut: 'C' },
   { href: '/proveedores', label: 'Proveedores', icon: Truck, shortcut: '' },
   { href: '/reportes', label: 'Reportes', icon: BarChart3, shortcut: 'R' },
+  { href: '/actividad', label: 'Actividad', icon: Activity, shortcut: 'T' },
   { href: '/empleados', label: 'Equipo', icon: UserCog, shortcut: 'E' },
 ];
 
@@ -90,11 +90,6 @@ export function CommandPalette({
             <Wallet />
             <span>Abrir caja</span>
             <CommandShortcut>A</CommandShortcut>
-          </CommandItem>
-          <CommandItem onSelect={() => go('/clientes')} value="Agregar cliente">
-            <Users />
-            <span>Agregar cliente</span>
-            <CommandShortcut>C</CommandShortcut>
           </CommandItem>
         </CommandGroup>
         </CommandList>

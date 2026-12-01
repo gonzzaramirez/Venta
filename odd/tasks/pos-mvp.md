@@ -36,6 +36,8 @@ S16. "/ventas no tiene sentido\nRework de todo porfavor\n\nnueva venta tiene que
 
 S17. "Al realizar la venta que salga un toast. instale la libreria de este toast https://goey-toast.vercel.app/ … más data analítica de cuándo se registra una venta, qué usuario registró la venta, a qué hora. Los productos, editarlos, darlos de baja, aumentar el stock, auditoría de productos … logs de productos, cuando se agregan, quién lo agregó, cuándo … un par de temas. Solo cambian el color de shadcn … https://tweakcn.com/ … cambias en tiempo real, y queda guardado en el local storage. … cierre de caja coincide con todas las ventas registradas el día de hoy y si no … un badge … atención, hay tanta diferencia … categorizar los productos … categorías dentro de la vista de productos … filtrar por categorías … estadísticas ver cuántas categorías se vende … modal de vender … los atajos de flechita no funcionan y … agregar el filtro de categorías."
 
+S18. "No me gustó nada el tema de los colores. Elimina eso, elimina la parte de clientes. Dije que yo no quiero clientes. Y también falta como la vista de todo la analítica de quién creó, quién vendió a qué hora, quién cargó productos a qué hora, el stock automático que se vaya con cada venta y mejorar toda la parte de reportes. Métodos de pago, producto más vendido, horas pico de venta, categorías más vendidas, todo eso falta."
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -86,6 +88,12 @@ S17. "Al realizar la venta que salga un toast. instale la libreria de este toast
 - T46 — [S17] Productos: edición, baja, ajuste de stock y auditoría visible. Route: delegated direct (1 writer). Risk: none. Status: done.
 - T47 — [S17] Estadísticas por categoría en reportes y filtro de categoría en QuickSale. Route: inline. Risk: none. Status: done.
 - T48 — [S17] Verificación: tsc, lint, tests, build y smoke. Route: inline. Risk: none. Status: done (detalle en L32).
+- T49 — [S18] Eliminar themes/live color y sus componentes. Route: inline. Risk: none. Status: done.
+- T50 — [S18] Eliminar Clientes de UI, navegación, atajos y command palette. Route: inline. Risk: none. Status: done.
+- T51 — [S18] Nueva vista de Actividad: auditoría de ventas/productos, usuarios y movimientos de stock. Route: delegated direct (1 writer). Risk: none. Status: done.
+- T52 — [S18] Mejorar Reportes: pagos, horas pico, cajeros, categorías y top productos. Route: delegated direct (1 writer). Risk: none. Status: done.
+- T53 — [S18] Exponer stock automático por venta en actividad/movimientos. Route: delegated direct (1 writer). Risk: none. Status: done.
+- T54 — [S18] Verificación final. Route: inline. Risk: none. Status: done (detalle en L35).
 
 ## Log
 
@@ -152,3 +160,9 @@ L30: 2026-12-01 — S16 implementado. `SaleProvider` global en el layout; `V` ab
 L31: 2026-12-01 — S17 implementado. Goey Toast montado global (sound off, snappy) y `SaleSuccessToast` dispara “Venta registrada” al volver con `sold=1`. Temas de color en vivo: `THEME_PRESETS` (Wise, Violeta, Océano, Ámbar) con `ThemeScript` anti-flash, `ThemeSwitcher` en topbar y persistencia `venta-theme` en localStorage. Analítica: `sales` ahora registra un `audit_log` `sale.created`; historial y últimas ventas muestran cajero y hora. Caja: último cierre muestra esperado vs contado, diferencia y badge “Atención” si no coincide; se reabrió la caja demo tras la prueba. Categorías/productos: CRUD de categorías dentro de Productos, selector en alta/edición, filtro por categoría, edición, ajuste de stock, baja lógica y auditoría visible con actor/fecha. Reportes suma “Ventas por categoría”. QuickSale suma filtro por categoría y flechas corregidas en el input.
 
 L32: 2026-12-01 — Verificación final: `tsc` 0, lint 0 errores (7 warnings de registry), tests 10/10, build 0. Migración nueva `audit_log.user_id ON DELETE SET NULL` generada y aplicada para que la auditoría sobreviva a la baja de usuarios. Smoke en browser: categorías, menú de acciones de producto, tema Violeta persistente, toast visible, diferencia de caja ($400), estadísticas por categoría y flechas del QuickSale. Commit pendiente.
+
+L33 (verbatim): "No me gustó nada el tema de los colores. Elimina eso, elimina la parte de clientes. Dije que yo no quiero clientes. Y también falta como la vista de todo la analítica de quién creó, quién vendió a qué hora, quién cargó productos a qué hora, el stock automático que se vaya con cada venta y mejorar toda la parte de reportes. Métodos de pago, producto más vendido, horas pico de venta, categorías más vendidas, todo eso falta."
+
+L34: 2026-12-01 — S18 aprobado. Se elimina el sistema de temas y toda la feature de clientes. Se agrega `/actividad` con auditoría unificada (quién vendió/creó/ajustó y cuándo), movimientos de stock por venta y una mejora integral de Reportes: ventas por método de pago, horas pico, ventas por cajero, categorías y productos más vendidos.
+
+L35: 2026-12-01 — S18 implementado. Eliminados `components/theme`, `lib/theme-presets.ts`, `ThemeScript`, `ThemeSwitcher` y el botón de temas. Eliminada la feature de Clientes: página, action, tabla, navegación, atajos y command palette (la tabla DB queda sin superficie para no destruir datos). Nueva `/actividad` con KPIs y tres tablas: ventas auditadas (usuario, hora, total, pago), productos/categorías auditados (acción, detalle, usuario, hora) y movimientos de stock (delta, saldo, motivo, venta, usuario), que muestra el descuento automático de stock. Reportes suma métodos de pago, horas pico con barras, ventas por cajero, categorías y top productos. Verificación: tsc 0, lint 0 errores (7 warnings), tests 10/10, build 0 (13 rutas sin /clientes), smoke en /actividad y /reportes con 0 errores de consola.

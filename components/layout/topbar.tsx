@@ -6,7 +6,6 @@ import { Keyboard, Plus, Search } from 'lucide-react';
 import { CommandPalette } from '@/components/keyboard/command-palette';
 import { ShortcutsDialog } from '@/components/keyboard/shortcuts-dialog';
 import { useSale } from '@/components/sales/sale-provider';
-import { ThemeSwitcher } from '@/components/theme/theme-switcher';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
@@ -17,10 +16,10 @@ const titles: Record<string, string> = {
   '/ventas': 'Ventas',
   '/ventas/historial': 'Historial de ventas',
   '/productos': 'Productos',
-  '/clientes': 'Clientes',
   '/proveedores': 'Proveedores',
   '/caja': 'Caja',
   '/reportes': 'Reportes',
+  '/actividad': 'Actividad',
   '/empleados': 'Equipo',
 };
 
@@ -29,7 +28,7 @@ const navShortcuts: Record<string, string> = {
   h: '/ventas/historial',
   a: '/caja',
   p: '/productos',
-  c: '/clientes',
+  t: '/actividad',
   r: '/reportes',
   e: '/empleados',
 };
@@ -118,7 +117,6 @@ export function Topbar() {
           >
             <Keyboard />
           </Button>
-          <ThemeSwitcher />
           <Button onClick={openSale} size="sm">
             <Plus />
             Nueva venta

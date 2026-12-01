@@ -3,11 +3,11 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  Activity,
   BarChart3,
   Package,
   ShoppingCart,
   UserCog,
-  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -19,7 +19,7 @@ const routes: Array<{ href: string; label: string; key: string; icon: LucideIcon
   { href: '/ventas', label: 'Nueva venta', key: 'V', icon: ShoppingCart },
   { href: '/caja', label: 'Caja', key: 'A', icon: Wallet },
   { href: '/productos', label: 'Mercadería', key: 'P', icon: Package },
-  { href: '/clientes', label: 'Clientes', key: 'C', icon: Users },
+  { href: '/actividad', label: 'Actividad', key: 'T', icon: Activity },
   { href: '/reportes', label: 'Reportes', key: 'R', icon: BarChart3 },
   { href: '/empleados', label: 'Equipo', key: 'E', icon: UserCog },
 ];

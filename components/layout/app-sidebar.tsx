@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Activity,
   BarChart3,
   History,
   LayoutDashboard,
@@ -11,7 +12,6 @@ import {
   Store,
   Truck,
   UserCog,
-  Users,
   Wallet,
 } from 'lucide-react';
 import {
@@ -43,7 +43,6 @@ const groups = [
     label: 'Catálogo',
     items: [
       { href: '/productos', label: 'Productos', icon: Package },
-      { href: '/clientes', label: 'Clientes', icon: Users },
       { href: '/proveedores', label: 'Proveedores', icon: Truck },
     ],
   },
@@ -51,6 +50,7 @@ const groups = [
     label: 'Gestión',
     items: [
       { href: '/reportes', label: 'Reportes', icon: BarChart3 },
+      { href: '/actividad', label: 'Actividad', icon: Activity },
       { href: '/empleados', label: 'Equipo', icon: UserCog },
     ],
   },

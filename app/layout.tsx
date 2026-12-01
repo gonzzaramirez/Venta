@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { Geist_Mono, Inter } from 'next/font/google';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { GooeyToaster } from '@/components/ui/goey-toaster';
-import { ThemeScript } from '@/components/theme/theme-script';
 import './globals.css';
 
 const inter = Inter({
@@ -22,14 +21,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      suppressHydrationWarning
-      lang="es-AR"
-      className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <head>
-        <ThemeScript />
-      </head>
+    <html lang="es-AR" className={`${inter.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full">
         <AnimateUIProvider>
           <GooeyToaster position="top-right" preset="snappy" showProgress={false} sound={false} />

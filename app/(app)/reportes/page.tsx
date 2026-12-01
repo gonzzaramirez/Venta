@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
+import { HourBars } from '@/components/analytics/hour-bars';
 import { PageHeader } from '@/components/layout/page-header';
 import { ReportMetric } from '@/components/reports/report-metric';
 import { AnalyticsLineChart } from '@/components/ui/analytics-chart';
@@ -8,11 +9,20 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
-import { categories, products, saleItems, sales } from '@/db/schema';
+import { categories, products, saleItems, salePayments, sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { formatARS, formatNumber } from '@/lib/format';
 
 export const instant = false;
+
+const METHOD_LABELS: Record<string, string> = {
+  cash: 'Efectivo',
+  debit: 'Débito',
+  credit: 'Crédito',
+  transfer: 'Transferencia',
+  mercadopago: 'Mercado Pago',
+  other: 'Otro',
+};
 
 export default async function ReportsPage() {
   await connection();
@@ -85,6 +95,47 @@ export default async function ReportsPage() {
       .limit(8),
   );
 
+  const byMethod = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        method: salePayments.method,
+        count: sql<number>`count(distinct ${salePayments.saleId})::int`,
+        totalCents: sql<number>`coalesce(sum(${salePayments.amountCents}), 0)::int`,
+      })
+      .from(salePayments)
+      .where(eq(salePayments.tenantId, tenantId))
+      .groupBy(salePayments.method)
+      .orderBy(sql`coalesce(sum(${salePayments.amountCents}), 0) desc`),
+  );
+
+  const byHour = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        hour: sql<number>`extract(hour from ${sales.soldAt})::int`,
+        count: sql<number>`count(*)::int`,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+      })
+      .from(sales)
+      .where(eq(sales.tenantId, tenantId))
+      .groupBy(sql`extract(hour from ${sales.soldAt})`)
+      .orderBy(sql`1 asc`),
+  );
+
+  const byCashier = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        name: users.name,
+        email: users.email,
+        count: sql<number>`count(*)::int`,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+      })
+      .from(sales)
+      .innerJoin(users, eq(sales.userId, users.id))
+      .where(eq(sales.tenantId, tenantId))
+      .groupBy(users.id, users.name, users.email)
+      .orderBy(sql`coalesce(sum(${sales.totalCents}), 0) desc`),
+  );
+
   const chartData = byDay
     .slice()
     .reverse()
@@ -154,6 +205,103 @@ export default async function ReportsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Métodos de pago</CardTitle>
+            <CardDescription>Cómo te están pagando, por facturación.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Método</TableHead>
+                  <TableHead className="text-right">Ventas</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {byMethod.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="h-20 text-center text-muted-foreground">
+                      Todavía no hay pagos registrados.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  byMethod.map((row) => (
+                    <TableRow key={row.method}>
+                      <TableCell className="font-medium">{METHOD_LABELS[row.method] ?? row.method}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{row.count}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {formatARS(row.totalCents)}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Horas pico</CardTitle>
+            <CardDescription>
+              Facturación por hora del día, en orden cronológico. La barra se escala contra la mejor hora.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <HourBars
+              data={byHour.map((row) => ({
+                hour: row.hour,
+                count: row.count,
+                totalCents: row.totalCents,
+              }))}
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Ventas por cajero</CardTitle>
+          <CardDescription>Quién está vendiendo y cuánto factura.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Cajero</TableHead>
+                <TableHead className="text-right">Ventas</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {byCashier.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={3} className="h-20 text-center text-muted-foreground">
+                    Todavía no hay ventas por cajero.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                byCashier.map((row) => (
+                  <TableRow key={row.email}>
+                    <TableCell>
+                      <p className="font-medium">{row.name ?? 'Sin nombre'}</p>
+                      <p className="text-xs text-muted-foreground">{row.email}</p>
+                    </TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{row.count}</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">
+                      {formatARS(row.totalCents)}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <Card className="mt-6">
         <CardHeader>
