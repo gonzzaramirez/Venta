@@ -6,8 +6,7 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Plus, Search, Wallet } from 'lucide-react';
 import { CommandPalette } from '@/components/keyboard/command-palette';
 import { ShortcutsDialog } from '@/components/keyboard/shortcuts-dialog';
-import type { PosProduct } from '@/components/pos/pos-client';
-import { SaleDialog } from '@/components/sales/sale-dialog';
+import { useSale } from '@/components/sales/sale-provider';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
@@ -15,7 +14,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 
 const titles: Record<string, string> = {
   '/': 'Dashboard',
-  '/ventas': 'Vender',
+  '/ventas': 'Ventas',
   '/ventas/historial': 'Historial de ventas',
   '/productos': 'Productos',
   '/clientes': 'Clientes',
@@ -27,7 +26,6 @@ const titles: Record<string, string> = {
 
 const navShortcuts: Record<string, string> = {
   d: '/',
-  v: '/ventas',
   h: '/ventas/historial',
   a: '/caja',
   p: '/productos',
@@ -46,12 +44,12 @@ function isTypingTarget(target: EventTarget | null) {
   );
 }
 
-export function Topbar({ quickProducts }: { quickProducts: PosProduct[] }) {
+export function Topbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { openSale } = useSale();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [saleOpen, setSaleOpen] = useState(false);
   const title = titles[pathname] ?? 'Venta';
 
   useEffect(() => {
@@ -62,6 +60,11 @@ export function Topbar({ quickProducts }: { quickProducts: PosProduct[] }) {
         return;
       }
       if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() === 'v') {
+        event.preventDefault();
+        openSale();
+        return;
+      }
       if (event.key === '?') {
         event.preventDefault();
         setHelpOpen(true);
@@ -75,7 +78,7 @@ export function Topbar({ quickProducts }: { quickProducts: PosProduct[] }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [router]);
+  }, [openSale, router]);
 
   return (
     <>
@@ -119,7 +122,7 @@ export function Topbar({ quickProducts }: { quickProducts: PosProduct[] }) {
             <Wallet />
             Caja
           </Link>
-          <Button onClick={() => setSaleOpen(true)} size="sm">
+          <Button onClick={openSale} size="sm">
             <Plus />
             Nueva venta
           </Button>
@@ -127,7 +130,6 @@ export function Topbar({ quickProducts }: { quickProducts: PosProduct[] }) {
       </header>
       <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} />
       <ShortcutsDialog onOpenChange={setHelpOpen} open={helpOpen} />
-      <SaleDialog onOpenChange={setSaleOpen} open={saleOpen} products={quickProducts} />
     </>
   );
 }

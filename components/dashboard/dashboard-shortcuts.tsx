@@ -11,11 +11,12 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import { useSale } from '@/components/sales/sale-provider';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const routes: Array<{ href: string; label: string; key: string; icon: LucideIcon }> = [
-  { href: '/ventas', label: 'Vender', key: 'V', icon: ShoppingCart },
+  { href: '/ventas', label: 'Nueva venta', key: 'V', icon: ShoppingCart },
   { href: '/caja', label: 'Caja', key: 'A', icon: Wallet },
   { href: '/productos', label: 'Mercadería', key: 'P', icon: Package },
   { href: '/clientes', label: 'Clientes', key: 'C', icon: Users },
@@ -35,17 +36,21 @@ function isTypingTarget(target: EventTarget | null) {
 
 export function DashboardShortcuts() {
   const router = useRouter();
+  const { openSale } = useSale();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTypingTarget(event.target)) return;
       const match = routes.find((route) => route.key === event.key.toUpperCase());
-      if (match) router.push(match.href);
+      if (match) {
+        if (match.href === '/ventas') openSale();
+        else router.push(match.href);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [router]);
+  }, [openSale, router]);
 
   return (
     <div className="flex flex-col gap-2">
@@ -55,7 +60,7 @@ export function DashboardShortcuts() {
           <Button
             className="h-auto w-full justify-start gap-2 px-3 py-2"
             key={route.href}
-            onClick={() => router.push(route.href)}
+            onClick={() => (route.href === '/ventas' ? openSale() : router.push(route.href))}
             type="button"
             variant={route.href === '/ventas' ? 'default' : 'outline'}
           >

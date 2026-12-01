@@ -3,7 +3,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd';
 const appShortcuts = [
   { keys: ['Ctrl', 'K'], label: 'Buscar o navegar' },
   { keys: ['?'], label: 'Ver todos los atajos' },
-  { keys: ['V'], label: 'Vender' },
+  { keys: ['V'], label: 'Nueva venta (modal)' },
   { keys: ['P'], label: 'Productos' },
   { keys: ['C'], label: 'Clientes' },
   { keys: ['A'], label: 'Caja' },
@@ -14,13 +14,12 @@ const appShortcuts = [
 ];
 
 const posShortcuts = [
-  { keys: ['1', '–', '9'], label: 'Agregar producto al carrito' },
-  { keys: ['/'], label: 'Enfocar búsqueda' },
-  { keys: ['Enter'], label: 'Agregar el primer resultado' },
-  { keys: ['F2'], label: 'Enfocar búsqueda' },
-  { keys: ['F4'], label: 'Enfocar método de pago' },
+  { keys: ['/'], label: 'Enfocar búsqueda o escáner' },
+  { keys: ['Enter'], label: 'Agregar el resultado elegido' },
+  { keys: ['↑', '↓'], label: 'Elegir resultado' },
+  { keys: ['F1', '–', 'F6'], label: 'Elegir método de pago' },
   { keys: ['F9'], label: 'Cobrar la venta' },
-  { keys: ['Esc'], label: 'Vaciar carrito' },
+  { keys: ['Esc'], label: 'Limpiar búsqueda o cerrar' },
 ];
 
 function ShortcutRow({ keys, label }: { keys: string[]; label: string }) {

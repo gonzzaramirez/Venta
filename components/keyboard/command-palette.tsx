@@ -12,6 +12,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { useSale } from '@/components/sales/sale-provider';
 import {
   Command,
   CommandDialog,
@@ -25,7 +26,7 @@ import {
 
 const navigation = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, shortcut: 'D' },
-  { href: '/ventas', label: 'Vender', icon: ShoppingCart, shortcut: 'V' },
+  { href: '/ventas', label: 'Ventas', icon: ShoppingCart, shortcut: '' },
   { href: '/ventas/historial', label: 'Historial de ventas', icon: History, shortcut: 'H' },
   { href: '/caja', label: 'Caja', icon: Wallet, shortcut: 'A' },
   { href: '/productos', label: 'Productos', icon: Package, shortcut: 'P' },
@@ -43,6 +44,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const { openSale } = useSale();
 
   const go = (href: string) => {
     onOpenChange(false);
@@ -73,7 +75,13 @@ export function CommandPalette({
           })}
         </CommandGroup>
         <CommandGroup heading="Acciones">
-          <CommandItem onSelect={() => go('/ventas')} value="Nueva venta">
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              openSale();
+            }}
+            value="Nueva venta"
+          >
             <ShoppingCart />
             <span>Nueva venta</span>
             <CommandShortcut>V</CommandShortcut>

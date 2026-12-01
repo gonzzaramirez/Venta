@@ -32,6 +32,8 @@ S13. "bien otra itreacion en ux ui \nhttps://animate-ui.com/docs\ny componentes 
 
 S14. "hay un archivo en la raiz del proyecto DESING.MD necesito que lo uses de referencia para que toida la web tome ese estilo porfavor. Si tenes que instalar algo te doy el consentimiento"
 
+S16. "/ventas no tiene sentido\nRework de todo porfavor\n\nnueva venta tiene que tener el atajo V \nY ahi construir un nuevo modal ultra rapido para buscar productos. escanear producto, registrar venta metodos de pagos\nluego en /ventas mejorar toda la vista \n\nY al dar cobrar sale este error\n## Error Type\nRuntime Error\n## Error Message\nProducto no encontrado\n at <anonymous> (lib\\sales.ts:33:27) ..."
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -68,6 +70,12 @@ S14. "hay un archivo en la raiz del proyecto DESING.MD necesito que lo uses de r
 - T32 — [S15] Catálogo full-width con dialogs de alta; eliminar layout formulario-izquierda/tabla-derecha. Route: inline. Risk: none. Status: done.
 - T33 — [S15] Modal de venta grande animado desde “Nueva venta”. Route: inline. Risk: none. Status: done.
 - T34 — [S15] Verificación final. Route: inline. Risk: none. Status: done (detalle en L27).
+- T35 — [S16] Corregir “Producto no encontrado”: filtrar quickProducts por tenant. Route: inline. Risk: none. Status: done.
+- T36 — [S16] SaleProvider global + atajo V para abrir el modal desde cualquier pantalla. Route: inline. Risk: none. Status: done.
+- T37 — [S16] QuickSale modal ultrarrápido: escaneo/búsqueda, Enter, teclado, pagos grandes, F9. Route: inline. Risk: none. Status: done.
+- T38 — [S16] Rehacer /ventas como hub de ventas (resumen + CTA + recientes). Route: inline. Risk: none. Status: done.
+- T39 — [S16] Actualizar atajos/ayuda/command palette a la nueva venta. Route: inline. Risk: none. Status: done.
+- T40 — [S16] Verificación: tsc, lint, tests, build, smoke de escaneo y cobro. Route: inline. Risk: none. Status: done (detalle en L30).
 
 ## Log
 
@@ -124,3 +132,9 @@ L25: 2026-12-01 — S14 implementado. Tokens Wise en globals.css (forest/lime/fo
 L26: 2026-12-01 — Segunda pasada sobre DESIGN.md: se quita el gris secundario. `--muted-foreground` y `--slate` pasan a verde apagado (#54634d), `--pebble` #7c8a74, `--border` #dfe7d9, `--input` #7c8a74, `--card` #f1f6ec. Cards/inputs siguen en 10px; sidebar activo lima; login con display y CTA lima.
 
 L27: 2026-12-01 — Catálogo y venta rediseñados. TanStack Table v9 (`useTable`, `tableFeatures`, `createSortedRowModel`, `createPaginatedRowModel`) en `components/data-table/data-table.tsx`; tablas client para productos/clientes/proveedores con búsqueda, orden y paginación. Se elimina el layout formulario-izquierda/tabla-derecha: cada página tiene stats + tabla full-width y un Dialog animado de alta (`CreateDialog`). “Nueva venta” en el topbar abre `SaleDialog` grande (96vw/1180px, 28px radius) con el POS completo a dos columnas, tipografía y total más grandes; los productos rápidos se cargan en el layout del shell. Bugs corregidos: `getPaginatedRowModel` necesitaba registrar `createPaginatedRowModel()`; `DialogContent` tenía `sm:max-w-sm` y dejaba el modal angosto; faltaba `await connection()` en las páginas reescritas. Verificación: tsc 0, lint 0 errores (6 warnings), tests 10/10, build 0, smoke con 0 errores de consola; probado alta de producto (dialog), tabla paginada 46 registros/5 páginas, modal de venta y tecla 1 agregando al carrito.
+
+L28 (verbatim): "/ventas no tiene sentido\nRework de todo porfavor\n\nnueva venta tiene que tener el atajo V \nY ahi construir un nuevo modal ultra rapido para buscar productos. escanear producto, registrar venta metodos de pagos\nluego en /ventas mejorar toda la vista \n\nY al dar cobrar sale este error ... Producto no encontrado"
+
+L29: 2026-12-01 — Causa del error: `quickProducts` del layout filtraba solo `active`, sin `tenantId`; con el rol postgres (superuser) RLS no aplica y el modal listaba productos de otros tenants, que `createSale` luego rechazaba. Corregido con `eq(products.tenantId, ctx.tenantId)`. Plan S16: provider global de venta, atajo V, QuickSale modal (escaneo/búsqueda + Enter + F1–F5 pagos + F9 cobrar), `/ventas` como hub de resumen y accesos, y actualización de atajos/command palette.
+
+L30: 2026-12-01 — S16 implementado. `SaleProvider` global en el layout; `V` abre la venta desde cualquier pantalla (Topbar, dashboard, command palette). `QuickSale` reemplaza al POS viejo: búsqueda/escáner autofocus, Enter agrega el resultado, flechas navegan, F1–F6 eligen pago, F9 cobra, Esc limpia/cierra; búsqueda exacta por código de barras tiene prioridad. `/ventas` ahora es un hub con hero “Escaneá. Enter. Cobrá.”, CTA grande, resumen del día, estado de caja y últimas ventas. El sidebar pasó a “Ventas”. Se eliminó `PosClient` y el tipo pasó a `lib/pos.ts`. Bug raíz corregido: `quickProducts` no filtraba tenant; ahora usa `and(eq(tenantId), eq(active))`, por lo que el modal solo ve productos del comercio. El modal se cierra al cobrar y el hub muestra “Venta registrada”. Verificación: tsc 0, lint 0 errores (7 warnings), tests 10/10, build 0, smoke con 0 errores; escaneo de barcode 7790000000002, Enter, F2 (Débito), F9, venta creada y redirección a /ventas?sold=1 con modal cerrado.

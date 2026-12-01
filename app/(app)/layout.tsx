@@ -1,8 +1,9 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { Topbar } from '@/components/layout/topbar';
+import { SaleProvider } from '@/components/sales/sale-provider';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { withTenant } from '@/db';
 import { products, tenants } from '@/db/schema';
@@ -29,23 +30,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         salePriceCents: products.salePriceCents,
         stockQuantity: products.stockQuantity,
         trackStock: products.trackStock,
+        quickSale: products.quickSale,
       })
       .from(products)
-      .where(eq(products.active, true))
+      .where(and(eq(products.tenantId, ctx.tenantId!), eq(products.active, true)))
       .orderBy(desc(products.quickSale), products.name),
   );
 
   return (
-    <SidebarProvider>
-      <AppSidebar
-        role={ctx.role}
-        tenantName={tenant?.name ?? 'Mi comercio'}
-        userName={ctx.user.name ?? ctx.user.email}
-      />
-      <SidebarInset>
-        <Topbar quickProducts={quickProducts} />
-        <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">{children}</main>
-      </SidebarInset>
-    </SidebarProvider>
+    <SaleProvider products={quickProducts}>
+      <SidebarProvider>
+        <AppSidebar
+          role={ctx.role}
+          tenantName={tenant?.name ?? 'Mi comercio'}
+          userName={ctx.user.name ?? ctx.user.email}
+        />
+        <SidebarInset>
+          <Topbar />
+          <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">{children}</main>
+        </SidebarInset>
+      </SidebarProvider>
+    </SaleProvider>
   );
 }

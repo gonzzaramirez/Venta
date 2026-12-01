@@ -34,7 +34,7 @@ const groups = [
     label: 'Operación',
     items: [
       { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-      { href: '/ventas', label: 'Vender', icon: ShoppingCart },
+      { href: '/ventas', label: 'Ventas', icon: ShoppingCart },
       { href: '/ventas/historial', label: 'Historial', icon: History },
       { href: '/caja', label: 'Caja', icon: Wallet },
     ],

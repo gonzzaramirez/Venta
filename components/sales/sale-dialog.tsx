@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
-import { PosClient, type PosProduct } from '@/components/pos/pos-client';
+import { QuickSale } from '@/components/sales/quick-sale';
+import type { PosProduct } from '@/lib/pos';
 import {
   Dialog,
   DialogContent,
@@ -43,7 +44,7 @@ export function SaleDialog({
             </Link>
           </div>
         </DialogHeader>
-        <PosClient products={products} />
+        <QuickSale onClose={() => onOpenChange(false)} products={products} />
       </DialogContent>
     </Dialog>
   );
