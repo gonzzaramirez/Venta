@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Geist_Mono, Instrument_Sans } from 'next/font/google';
+import { AnimateUIProvider } from '@animate-ui/react/provider';
 import './globals.css';
 
 const instrument = Instrument_Sans({
@@ -20,7 +21,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es-AR" className={`${instrument.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <AnimateUIProvider>{children}</AnimateUIProvider>
+      </body>
     </html>
   );
 }

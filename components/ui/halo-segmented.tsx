@@ -12,8 +12,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { Toggle } from "@base-ui/react/toggle"
-import { ToggleGroup } from "@base-ui/react/toggle-group"
+import { Toggle } from "@animate-ui/react/primitives/base-ui/toggle"
+import { ToggleGroup } from "@animate-ui/react/primitives/base-ui/toggle-group"
 import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/lib/utils"

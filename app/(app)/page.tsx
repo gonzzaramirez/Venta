@@ -8,6 +8,7 @@ import { MetricCard } from '@/components/dashboard/metric-card';
 import { PageHeader } from '@/components/layout/page-header';
 import { AnalyticsLineChart } from '@/components/ui/analytics-chart';
 import { Badge } from '@/components/ui/badge';
+import { BlurFade } from '@/components/ui/blur-fade';
 import { buttonVariants } from '@/components/ui/button';
 import {
   Card,
@@ -196,6 +197,7 @@ export default async function Home() {
         </Card>
       </div>
 
+      <BlurFade inView>
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>Últimas ventas</CardTitle>
@@ -250,6 +252,7 @@ export default async function Home() {
           </Table>
         </CardContent>
       </Card>
+      </BlurFade>
     </div>
   );
 }

@@ -15,7 +15,7 @@ import {
   type Ref,
   type RefCallback,
 } from "react"
-import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
+import { Switch as SwitchPrimitive } from "@animate-ui/react/primitives/base-ui/switch"
 import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/lib/utils"

@@ -28,6 +28,8 @@ S11. "Cult UI components are shadcn/ui registry items. Install them with `npx sh
 
 S12. "Toda la ui, tenes que rehacer. esta horrible, usa cult ui, pero todo de nuevo porfavor. usa cult ui y shadcn concientemente, sidebar no navbar. toda la ux ui consitente y buena fuente tambien."
 
+S13. "bien otra itreacion en ux ui \nhttps://animate-ui.com/docs\ny componentes de aca tambien\nhttps://magicui.design/docs/installation\n\nbuscamos atajos de teclados en ventas tambien\n\nusa las skils disponibles de diseño y animate ui"
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -48,6 +50,11 @@ S12. "Toda la ui, tenes que rehacer. esta horrible, usa cult ui, pero todo de nu
 - T16 — [S12] Rehacer catálogo: productos, clientes, proveedores. Route: delegated direct (1 writer). Risk: none. Status: done.
 - T17 — [S12] Rehacer empleados, caja, reportes, historial, login y onboarding. Route: inline. Risk: none. Status: done.
 - T18 — [S12] Verificación visual/funcional: tsc, tests, build, smoke y revisión de consistencia. Route: inline. Risk: none. Status: done (detalle en L18).
+- T19 — [S13] Instalar Animate UI y animar las primitivas shadcn existentes; provider global y reduced motion. Route: inline. Risk: none. Status: done.
+- T20 — [S13] Integrar Magic UI (MagicCard y BlurFade) como acentos puntuales. Route: inline. Risk: none. Status: done.
+- T21 — [S13] Command palette (Ctrl/Cmd+K) y atajos globales de navegación. Route: inline. Risk: none. Status: done.
+- T22 — [S13] Atajos del POS (1–9, /, F2, F4, F9, Esc) con ayuda visible. Route: inline. Risk: none. Status: done.
+- T23 — [S13] Verificación: tsc, tests, build, smoke y revisión de motion/teclado. Route: inline. Risk: none. Status: done (detalle en L21).
 
 ## Log
 
@@ -86,3 +93,9 @@ L16 (verbatim): "Toda la ui, tenes que rehacer. esta horrible, usa cult ui, pero
 L17: 2026-12-01 — Rediseño integral aprobado. Dirección: shadcn/ui como sistema base (Card, Input, Table, Sidebar, Tabs, Dialog/Sheet), Cult UI solo como acento deliberado (HaloCard/HaloBadge/RollingNumber/AnalyticsLineChart/HaloSelect/HaloProgress), un solo acento verde, neutros fríos, radios 8/12/16, tipografía Instrument Sans + Geist Mono para números. Navegación: Sidebar fija colapsable, no navbar. Se reabren T7/T9/T11 y se agregan T13..T18.
 
 L18: 2026-12-01 — Rediseño S12 implementado (commit `ba8b970`). App shell con `SidebarProvider`/`Sidebar` y rutas movidas a `app/(app)`; login y onboarding fuera del chrome. Tipografía Instrument Sans + Geist Mono, primario verde, neutros fríos. Todas las pantallas usan `PageHeader` + Card/Table/Field/Button de shadcn; Cult UI queda en RollingNumber, AnalyticsLineChart, HaloCard de carrito/formularios y HaloProgress de onboarding. Se corrigieron hallazgos de la inspección real: selects en español, KPIs/reportes en es-AR, gráfico con paleta verde, tooltips localizados, badges sin gradiente magenta, `devIndicators: false`, POS a dos columnas desde 900px y carrito sticky. `/caja` y todas las rutas del shell usan `await connection()` para evitar el prerender de `crypto.getRandomValues()` de Base UI. Verificación: `npx tsc --noEmit` exit 0; `npm run lint` 0 errores (6 warnings de registry); `npm test` 10/10; `npm run build` exit 0 (13 rutas); smoke visual con capturas en desktop y mobile, 0 errores de consola en las 10 rutas. Datos demo: `scripts/seed-demo.ts` (Kiosco La Esquina). Pendiente: revisar onboarding con un usuario nuevo y ampliar cobertura mobile del POS si se usa en tablets.
+
+L19 (verbatim): "bien otra itreacion en ux ui \nhttps://animate-ui.com/docs\ny componentes de aca tambien\nhttps://magicui.design/docs/installation\n\nbuscamos atajos de teclados en ventas tambien\n\nusa las skils disponibles de diseño y animate ui"
+
+L20: 2026-12-01 — Tercera iteración aprobada. Plan: Animate UI CLI sobre las primitivas shadcn (dialog/select/sheet/sidebar/tooltip) con `AnimateUIProvider`; Magic UI `MagicCard` y `BlurFade` como acentos puntuales; command palette ⌘K con navegación y atajos globales; ayuda de atajos y atajos específicos del POS (1–9, /, F2, F4, F9, Esc). Motion respeta reduced motion y la frecuencia de uso: el POS no anima cada tecla.
+
+L21: 2026-12-01 — S13 implementado. Animate UI (`@animate-ui/react` 2.4.6) aplicado con `npx @animate-ui/cli@latest animate all`: 13 primitivas shadcn (dialog, select, sheet, tooltip, dropdown, tabs, collapsible, progress, switch, toggle) ahora usan primitivas animadas; `AnimateUIProvider` en el root layout. Magic UI: `MagicCard` en el KPI destacado del dashboard con spotlight verde y `BlurFade` en la sección de últimas ventas (inView). Atajos: command palette Ctrl/Cmd+K con navegación y acciones; `?` abre ayuda; atajos globales D/V/H/A/P/C/R/E; POS con 1–9, `/`, Enter, F2, F4, F9 y Esc, más botón “Atajos” y tira visible de teclas. Bug corregido: CommandDialog no envolvía en `<Command>`, lo que rompía cmdk al abrir el palette; también se removió el autoFocus del buscador del POS para que 1–9 funcione al entrar. Verificación: tsc 0, lint 0 errores (6 warnings de registry), tests 10/10, build 0 (13 rutas), smoke en navegador con 0 errores de consola; probado ⌘K, `?`, `V`, F2, F4, F9 (venta real creada) y stock descontado. Pendiente: revisar la velocidad del motion en un equipo lento y probar onboarding con usuario nuevo.

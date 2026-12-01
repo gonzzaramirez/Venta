@@ -6,7 +6,7 @@
  * sliding gradient strip. Styling aligns with {@link HaloSegmented} frosted + rim chrome.
  */
 import { useMemo, type ComponentProps, type ReactNode } from "react"
-import { Progress as ProgressPrimitive } from "@base-ui/react/progress"
+import { Progress as ProgressPrimitive } from "@animate-ui/react/primitives/base-ui/progress"
 import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/lib/utils"

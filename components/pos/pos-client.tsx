@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Minus, Plus, Search, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Keyboard, Minus, Plus, Search, Trash2 } from 'lucide-react';
 import { createSale } from '@/app/actions/sales';
+import { ShortcutsDialog } from '@/components/keyboard/shortcuts-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -15,6 +16,7 @@ import {
 import { Field, FieldLabel } from '@/components/ui/field';
 import { HaloCard } from '@/components/ui/halo-card';
 import { Input } from '@/components/ui/input';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { RollingNumber } from '@/components/ui/rolling-number';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
@@ -63,6 +65,9 @@ export function PosClient({ products }: { products: PosProduct[] }) {
   const [discount, setDiscount] = useState('0');
   const [method, setMethod] = useState('cash');
   const [search, setSearch] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const add = useCallback((product: PosProduct) => {
     if (!isAvailable(product)) return;
@@ -90,13 +95,35 @@ export function PosClient({ products }: { products: PosProduct[] }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if (event.key === 'F2') {
+        event.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+      if (event.key === 'F4') {
+        event.preventDefault();
+        document.getElementById('method')?.focus();
+        return;
+      }
+      if (event.key === 'F9') {
+        event.preventDefault();
+        if (cart.length > 0) formRef.current?.requestSubmit();
+        return;
+      }
+
       if (isTypingTarget(event.target)) return;
+
       if (event.key === '/') {
         event.preventDefault();
-        document.getElementById('pos-search')?.focus();
+        searchRef.current?.focus();
         return;
       }
       if (event.key === 'Escape') {
+        if (search) {
+          setSearch('');
+          return;
+        }
         setCart([]);
         setDiscount('0');
         return;
@@ -111,7 +138,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [add, filtered]);
+  }, [add, cart.length, filtered, search]);
 
   const changeQuantity = (id: string, delta: number) => {
     setCart((current) =>
@@ -135,11 +162,15 @@ export function PosClient({ products }: { products: PosProduct[] }) {
   const unitCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const items = JSON.stringify(cart.map(({ id, quantity }) => ({ productId: id, quantity })));
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const addFirstResult = () => {
     const first = filtered.find(isAvailable);
     if (first) add(first);
     setSearch('');
+  };
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    addFirstResult();
   };
 
   return (
@@ -149,12 +180,10 @@ export function PosClient({ products }: { products: PosProduct[] }) {
           <CardTitle>Productos</CardTitle>
           <CardDescription>Buscá por nombre o código de barras. Enter suma el primero.</CardDescription>
           <CardAction>
-            <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
+            <Button onClick={() => setHelpOpen(true)} size="sm" variant="outline">
+              <Keyboard />
               Atajos
-              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none">
-                1–9
-              </kbd>
-            </span>
+            </Button>
           </CardAction>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -163,11 +192,21 @@ export function PosClient({ products }: { products: PosProduct[] }) {
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 aria-label="Buscar producto"
-                autoFocus
                 className="h-10 pl-8"
                 id="pos-search"
                 onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    addFirstResult();
+                  }
+                  if (event.key === 'Escape') {
+                    setSearch('');
+                    event.currentTarget.blur();
+                  }
+                }}
                 placeholder="Buscar o escanear código de barras"
+                ref={searchRef}
                 value={search}
               />
             </div>
@@ -215,9 +254,28 @@ export function PosClient({ products }: { products: PosProduct[] }) {
               })}
             </div>
           )}
-          <p className="text-xs text-muted-foreground">
-            <span className="font-mono">/</span> buscar · <span className="font-mono">Esc</span> vaciar carrito
-          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <KbdGroup>
+                <Kbd>1</Kbd>
+                <Kbd>–</Kbd>
+                <Kbd>9</Kbd>
+              </KbdGroup>
+              agregar
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Kbd>/</Kbd> buscar
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Kbd>Enter</Kbd> primero
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Kbd>F9</Kbd> cobrar
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Kbd>Esc</Kbd> vaciar
+            </span>
+          </div>
         </CardContent>
       </Card>
 
@@ -288,7 +346,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
 
             <Separator />
 
-            <form action={createSale} className="flex flex-col gap-4">
+            <form action={createSale} className="flex flex-col gap-4" ref={formRef}>
               <input name="items" type="hidden" value={items} />
               <input name="method" type="hidden" value={method} />
 
@@ -364,6 +422,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
           </div>
         </HaloCard>
       </div>
+      <ShortcutsDialog onOpenChange={setHelpOpen} open={helpOpen} />
     </div>
   );
 }
