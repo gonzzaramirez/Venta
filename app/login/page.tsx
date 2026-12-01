@@ -1,7 +1,9 @@
+import { Store } from 'lucide-react';
 import { signIn } from '@/auth';
-import { HaloButton } from '@/components/ui/halo-button';
-import { HaloField, HaloFieldContent, HaloFieldLabel } from '@/components/ui/halo-field';
-import { HaloInput } from '@/components/ui/halo-input';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldContent, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 
 const mockAuth = process.env.MOCK_AUTH === 'true' && process.env.NODE_ENV !== 'production';
 
@@ -19,49 +21,62 @@ async function googleSignIn() {
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-card p-8 shadow-sm">
-        <h1 className="text-xl font-semibold tracking-tight">Venta</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {mockAuth
-            ? 'Ingresá con tu email para comenzar (modo desarrollo).'
-            : 'Ingresá con tu cuenta de Google para comenzar.'}
-        </p>
+    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-6 py-12">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <Store className="size-5" />
+          </div>
+          <div>
+            <p className="text-lg font-semibold tracking-tight">Venta</p>
+            <p className="text-xs text-muted-foreground">Punto de venta para kioscos</p>
+          </div>
+        </div>
 
-        {mockAuth ? (
-          <form action={mockSignIn} className="mt-8 flex flex-col gap-5">
-            <HaloField>
-              <HaloFieldLabel htmlFor="email">Email</HaloFieldLabel>
-              <HaloFieldContent>
-                <HaloInput
-                  id="email"
-                  name="email"
-                  type="email"
-                  placeholder="vos@ejemplo.com"
-                  autoComplete="email"
-                  required
-                />
-              </HaloFieldContent>
-            </HaloField>
-            <HaloField>
-              <HaloFieldLabel htmlFor="name">Nombre (opcional)</HaloFieldLabel>
-              <HaloFieldContent>
-                <HaloInput
-                  id="name"
-                  name="name"
-                  type="text"
-                  placeholder="Tu nombre"
-                  autoComplete="name"
-                />
-              </HaloFieldContent>
-            </HaloField>
-            <HaloButton type="submit">Ingresar</HaloButton>
-          </form>
-        ) : (
-          <form action={googleSignIn} className="mt-8">
-            <HaloButton type="submit">Ingresar con Google</HaloButton>
-          </form>
-        )}
+        <Card>
+          <CardHeader>
+            <CardTitle>Entrá a tu comercio</CardTitle>
+            <CardDescription>
+              {mockAuth
+                ? 'Modo desarrollo: usá cualquier email para entrar.'
+                : 'Ingresá con tu cuenta de Google.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {mockAuth ? (
+              <form action={mockSignIn} className="flex flex-col gap-4">
+                <Field>
+                  <FieldLabel htmlFor="email">Email</FieldLabel>
+                  <FieldContent>
+                    <Input
+                      id="email"
+                      name="email"
+                      type="email"
+                      placeholder="vos@ejemplo.com"
+                      autoComplete="email"
+                      required
+                    />
+                  </FieldContent>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="name">Nombre (opcional)</FieldLabel>
+                  <FieldContent>
+                    <Input id="name" name="name" placeholder="Tu nombre" autoComplete="name" />
+                  </FieldContent>
+                </Field>
+                <Button type="submit" size="lg" className="mt-2 w-full">
+                  Ingresar
+                </Button>
+              </form>
+            ) : (
+              <form action={googleSignIn}>
+                <Button type="submit" size="lg" className="w-full">
+                  Ingresar con Google
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </main>
   );

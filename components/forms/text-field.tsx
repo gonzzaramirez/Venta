@@ -1,5 +1,5 @@
-import { HaloField, HaloFieldContent, HaloFieldLabel } from '@/components/ui/halo-field';
-import { HaloInput } from '@/components/ui/halo-input';
+import { Field, FieldContent, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 
 type TextFieldProps = {
   label: string;
@@ -10,7 +10,7 @@ type TextFieldProps = {
   required?: boolean;
 };
 
-/** Server-safe composition of Cult UI Halo Field + Halo Input for form actions. */
+/** Label + input pair built from the shadcn Field primitives. */
 export function TextField({
   label,
   name,
@@ -20,10 +20,10 @@ export function TextField({
   required,
 }: TextFieldProps) {
   return (
-    <HaloField>
-      <HaloFieldLabel htmlFor={name}>{label}</HaloFieldLabel>
-      <HaloFieldContent>
-        <HaloInput
+    <Field>
+      <FieldLabel htmlFor={name}>{label}</FieldLabel>
+      <FieldContent>
+        <Input
           id={name}
           name={name}
           type={type}
@@ -31,7 +31,7 @@ export function TextField({
           defaultValue={defaultValue}
           required={required}
         />
-      </HaloFieldContent>
-    </HaloField>
+      </FieldContent>
+    </Field>
   );
 }

@@ -40,20 +40,20 @@ export const DEFAULT_DATA: AnalyticsDataPoint[] = [
 ]
 
 export const DEFAULT_GRADIENT: AnalyticsGradientStop[] = [
-  { offset: "0%", color: "#FF975C" },
-  { offset: "33%", color: "#E9EB4E" },
-  { offset: "66%", color: "#9AE13E" },
-  { offset: "100%", color: "#35C442" },
+  { offset: "0%", color: "#6EE7B7" },
+  { offset: "33%", color: "#34D399" },
+  { offset: "66%", color: "#10B981" },
+  { offset: "100%", color: "#047857" },
 ]
 
 export const PALETTE = [
-  "#FF975C",
-  "#EDBE4D",
-  "#CBE749",
-  "#A8E040",
-  "#7DD83C",
-  "#5CCC41",
-  "#35C442",
+  "#6EE7B7",
+  "#34D399",
+  "#10B981",
+  "#059669",
+  "#047857",
+  "#065F46",
+  "#064E3B",
 ]
 
 export function dotColor(i: number, n: number, overrides?: string[]) {
@@ -67,7 +67,7 @@ export function dotColor(i: number, n: number, overrides?: string[]) {
 }
 
 export function fmtDate(s: string) {
-  return new Date(`${s}T00:00:00`).toLocaleDateString("en-US", {
+  return new Date(`${s}T00:00:00`).toLocaleDateString("es-AR", {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -76,7 +76,7 @@ export function fmtDate(s: string) {
 }
 
 export function fmtNum(n: number) {
-  return n.toLocaleString("en-US")
+  return n.toLocaleString("es-AR")
 }
 
 /* ── Easing ── */

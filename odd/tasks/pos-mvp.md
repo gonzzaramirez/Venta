@@ -26,6 +26,8 @@ S10. "No, no, todavía nada de Google. Y tenemos la UX UI. Tipo, el login con Go
 
 S11. "Cult UI components are shadcn/ui registry items. Install them with `npx shadcn@latest add @cult-ui/<name>`; never recreate them by hand. Find component names and docs in https://www.cult-ui.com/llms.txt. Read a component's docs at https://www.cult-ui.com/docs/components/<name>.md before using it. Installed source lives in `components/ui/`. Edit it there; it is owned code, not a dependency. Components use Tailwind CSS v4 and shadcn theme tokens (`bg-background`, `text-foreground`, `ring-ring`). Style with tokens, not hardcoded colors. Animated components use `motion`. Respect `prefers-reduced-motion`."
 
+S12. "Toda la ui, tenes que rehacer. esta horrible, usa cult ui, pero todo de nuevo porfavor. usa cult ui y shadcn concientemente, sidebar no navbar. toda la ux ui consitente y buena fuente tambien."
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -40,6 +42,12 @@ S11. "Cult UI components are shadcn/ui registry items. Install them with `npx sh
 - T10 — [S10] Dashboard con atajo de venta, flujo de caja (apertura/cierre) y accesos. Route: inline. Risk: none. Status: done.
 - T11 — [S10,S11] Migrar pantallas (productos, empleados, ventas, proveedores, reportes, clientes) a Cult UI. Route: delegated direct (1 writer, superficie disjointa). Risk: none. Status: done (commit `6bcaf22`).
 - T12 — [S10] Verificación: tests, typecheck, build y smoke funcional. Route: inline. Risk: none. Status: done (ver detalle en L13).
+- T13 — [S11,S12] Sistema visual: shadcn base, Cult UI como acento, tipografía Instrument Sans + Geist Mono, tokens de un solo acento. Route: inline. Risk: none. Status: done.
+- T14 — [S12] App shell con Sidebar fija (shadcn) y topbar coherente; mover rutas a route group. Route: inline. Risk: none. Status: done.
+- T15 — [S12] Rehacer dashboard y POS con el nuevo sistema. Route: delegated direct (1 writer). Risk: none. Status: done.
+- T16 — [S12] Rehacer catálogo: productos, clientes, proveedores. Route: delegated direct (1 writer). Risk: none. Status: done.
+- T17 — [S12] Rehacer empleados, caja, reportes, historial, login y onboarding. Route: inline. Risk: none. Status: done.
+- T18 — [S12] Verificación visual/funcional: tsc, tests, build, smoke y revisión de consistencia. Route: inline. Risk: none. Status: done (detalle en L18).
 
 ## Log
 
@@ -72,3 +80,9 @@ L13: 2026-12-01 — Ejecutado T8..T12. Instalados 13 componentes de Cult UI vía
 
 L14: 2026-12-01 — Verificación independiente de T8: gate MOCK_AUTH PASS en dev/prod, identidad mock normalizada y sin credenciales de Google, datos intactos ante login inválido. Blocker B1: el commit de auth no era shippable aislado porque importaba componentes Cult UI del commit siguiente. Corrección: helpers `isMockAuthEnabled`/`mockAuthorize` exportados, 2 tests de regresión (`test/mock-auth.test.ts`, total 10 tests) y ambas unidades reescritas en un solo commit `6bcaf22`. Recheck de B1 en curso.
 L15: 2026-12-01 — Review nativo: assessment high con `--escalate-item 2`, preflight v2 y START; el proveedor devolvió `lens_context_budget_exceeded` (44 archivos / 6835 líneas). No se creó autoridad ni récord de review; stop terminal informativo. La verificación independiente del cambio de auth quedó en B1 PASS y los 10 tests en verde.
+
+L16 (verbatim): "Toda la ui, tenes que rehacer. esta horrible, usa cult ui, pero todo de nuevo porfavor. usa cult ui y shadcn concientemente, sidebar no navbar. toda la ux ui consitente y buena fuente tambien."
+
+L17: 2026-12-01 — Rediseño integral aprobado. Dirección: shadcn/ui como sistema base (Card, Input, Table, Sidebar, Tabs, Dialog/Sheet), Cult UI solo como acento deliberado (HaloCard/HaloBadge/RollingNumber/AnalyticsLineChart/HaloSelect/HaloProgress), un solo acento verde, neutros fríos, radios 8/12/16, tipografía Instrument Sans + Geist Mono para números. Navegación: Sidebar fija colapsable, no navbar. Se reabren T7/T9/T11 y se agregan T13..T18.
+
+L18: 2026-12-01 — Rediseño S12 implementado. App shell con `SidebarProvider`/`Sidebar` y rutas movidas a `app/(app)`; login y onboarding fuera del chrome. Tipografía Instrument Sans + Geist Mono, primario verde, neutros fríos. Todas las pantallas usan `PageHeader` + Card/Table/Field/Button de shadcn; Cult UI queda en RollingNumber, AnalyticsLineChart, HaloCard de carrito/formularios y HaloProgress de onboarding. Se corrigieron hallazgos de la inspección real: selects en español, KPIs/reportes en es-AR, gráfico con paleta verde, tooltips localizados, badges sin gradiente magenta, `devIndicators: false`, POS a dos columnas desde 900px y carrito sticky. `/caja` y todas las rutas del shell usan `await connection()` para evitar el prerender de `crypto.getRandomValues()` de Base UI. Verificación: `npx tsc --noEmit` exit 0; `npm run lint` 0 errores (6 warnings de registry); `npm test` 10/10; `npm run build` exit 0 (13 rutas); smoke visual con capturas en desktop y mobile, 0 errores de consola en las 10 rutas. Datos demo: `scripts/seed-demo.ts` (Kiosco La Esquina). Pendiente: revisar onboarding con un usuario nuevo y ampliar cobertura mobile del POS si se usa en tablets.

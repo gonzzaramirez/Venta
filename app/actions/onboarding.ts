@@ -63,7 +63,7 @@ export async function inviteEmployee(formData: FormData) {
   await withTenant(tenantId, (tx) =>
     tx.insert(invitations).values({ tenantId, email, role }),
   );
-  redirect('/onboarding');
+  redirect(String(formData.get('returnTo') ?? '') === '/empleados' ? '/empleados' : '/onboarding');
 }
 
 export async function finishEmployees() {

@@ -1,20 +1,13 @@
 import { eq } from 'drizzle-orm';
+import { Store } from 'lucide-react';
 import { redirect } from 'next/navigation';
-import { saveBranding, createTenant, finishEmployees, inviteEmployee } from '@/app/actions/onboarding';
+import { connection } from 'next/server';
+import { createTenant, finishEmployees, inviteEmployee, saveBranding } from '@/app/actions/onboarding';
+import { SelectField } from '@/components/forms/select-field';
 import { TextField as Field } from '@/components/forms/text-field';
-import { HaloBadge } from '@/components/ui/halo-badge';
-import { HaloButton } from '@/components/ui/halo-button';
-import { HaloCard, HaloCardButton } from '@/components/ui/halo-card';
-import { HaloField, HaloFieldContent, HaloFieldLabel } from '@/components/ui/halo-field';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { HaloProgress } from '@/components/ui/halo-progress';
-import {
-  HaloSelect,
-  HaloSelectContent,
-  HaloSelectItem,
-  HaloSelectTrailingIndicator,
-  HaloSelectTrigger,
-  HaloSelectValue,
-} from '@/components/ui/halo-select';
 import { db } from '@/db';
 import { tenants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
@@ -23,65 +16,60 @@ export const instant = false;
 
 const steps = ['Comercio', 'Imagen', 'Equipo', 'Mercadería'];
 
-function Shell({ step, children }: { step: number; children: React.ReactNode }) {
+function OnboardingShell({ step, children }: { step: number; children: React.ReactNode }) {
   return (
-    <main className="flex min-h-screen justify-center bg-background px-6 py-16">
-      <div className="w-full max-w-xl">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Venta</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Configurá tu comercio en cuatro pasos.</p>
+    <main className="min-h-svh bg-muted/40 px-6 py-10">
+      <div className="mx-auto w-full max-w-2xl">
+        <div className="mb-8 flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <Store className="size-5" />
           </div>
-          <HaloBadge interactive={false} tabularNums translucent={false} variant="secondary">
-            {step + 1}/{steps.length}
-          </HaloBadge>
+          <div>
+            <p className="text-lg font-semibold tracking-tight">Venta</p>
+            <p className="text-xs text-muted-foreground">Configurá tu comercio en cuatro pasos</p>
+          </div>
         </div>
 
-        <HaloProgress
-          aria-label={`Paso ${step + 1} de ${steps.length}: ${steps[step]}`}
-          className="mt-8"
-          label={steps[step]}
-          max={steps.length}
-          translucent={false}
-          value={step + 1}
-        />
+        <div className="mb-8 space-y-3">
+          <HaloProgress value={step + 1} max={steps.length} />
+          <div className="flex justify-between text-xs text-muted-foreground">
+            {steps.map((label, index) => (
+              <span key={label} className={index <= step ? 'font-medium text-foreground' : undefined}>
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
 
-        <HaloCard
-          aria-label={steps[step]}
-          className="mt-8"
-          interactive={false}
-          padding="lg"
-          translucent={false}
-        >
-          <div className="flex flex-col gap-5">{children}</div>
-        </HaloCard>
+        <Card>{children}</Card>
       </div>
     </main>
   );
 }
 
 export default async function OnboardingPage() {
+  await connection();
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
 
   if (!ctx.tenantId) {
     return (
-      <Shell step={0}>
-        <div className="flex flex-col gap-1.5">
-          <h2 className="text-lg font-semibold text-foreground">Tu comercio</h2>
-          <p className="text-sm text-muted-foreground">Empezá con los datos básicos.</p>
-        </div>
-        <form action={createTenant} className="flex flex-col gap-4">
-          <Field label="Nombre del comercio" name="name" placeholder="Kiosco La Esquina" required />
-          <Field label="Dirección" name="address" placeholder="Av. Rivadavia 1234" />
-          <Field label="CUIT (opcional)" name="cuit" placeholder="20-12345678-9" />
-          <div className="pt-1">
-            <HaloButton translucent={false} type="submit">
+      <OnboardingShell step={0}>
+        <CardHeader>
+          <CardTitle>Tu comercio</CardTitle>
+          <CardDescription>Empezá con el nombre y la dirección del local.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form action={createTenant} className="flex flex-col gap-4">
+            <Field label="Nombre del comercio" name="name" placeholder="Kiosco La Esquina" required />
+            <Field label="Dirección" name="address" placeholder="Av. Rivadavia 1234" />
+            <Field label="CUIT (opcional)" name="cuit" placeholder="20-12345678-9" />
+            <Button type="submit" size="lg" className="mt-2">
               Continuar
-            </HaloButton>
-          </div>
-        </form>
-      </Shell>
+            </Button>
+          </form>
+        </CardContent>
+      </OnboardingShell>
     );
   }
 
@@ -90,60 +78,55 @@ export default async function OnboardingPage() {
 
   if (tenant.onboardingStep === 'branding') {
     return (
-      <Shell step={1}>
-        <div className="flex flex-col gap-1.5">
-          <h2 className="text-lg font-semibold text-foreground">Imagen de tu comercio</h2>
-          <p className="text-sm text-muted-foreground">Podés dejarlo para después.</p>
-        </div>
-        <form action={saveBranding} className="flex flex-col gap-4">
-          <Field label="URL del logo" name="logoUrl" placeholder="https://..." defaultValue={tenant.logoUrl ?? ''} />
-          <Field label="URL de la imagen" name="imageUrl" placeholder="https://..." defaultValue={tenant.imageUrl ?? ''} />
-          <div className="pt-1">
-            <HaloButton translucent={false} type="submit">
+      <OnboardingShell step={1}>
+        <CardHeader>
+          <CardTitle>Imagen del comercio</CardTitle>
+          <CardDescription>Podés dejar el logo y la portada para después.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form action={saveBranding} className="flex flex-col gap-4">
+            <Field label="URL del logo" name="logoUrl" placeholder="https://..." defaultValue={tenant.logoUrl ?? ''} />
+            <Field label="URL de la imagen" name="imageUrl" placeholder="https://..." defaultValue={tenant.imageUrl ?? ''} />
+            <Button type="submit" size="lg" className="mt-2">
               Continuar
-            </HaloButton>
-          </div>
-        </form>
-      </Shell>
+            </Button>
+          </form>
+        </CardContent>
+      </OnboardingShell>
     );
   }
 
   if (tenant.onboardingStep === 'employees') {
     return (
-      <Shell step={2}>
-        <div className="flex flex-col gap-1.5">
-          <h2 className="text-lg font-semibold text-foreground">Tu equipo</h2>
-          <p className="text-sm text-muted-foreground">Invitá por email de Google a quienes van a vender.</p>
-        </div>
-        <form action={inviteEmployee} className="flex flex-col gap-4">
-          <Field label="Email de Google" name="email" type="email" placeholder="empleado@gmail.com" required />
-          <HaloField>
-            <HaloFieldLabel htmlFor="role">Rol</HaloFieldLabel>
-            <HaloFieldContent>
-              <HaloSelect defaultValue="employee" name="role" placeholder="Elegí un rol" translucent={false}>
-                <HaloSelectTrigger id="role">
-                  <HaloSelectValue />
-                  <HaloSelectTrailingIndicator />
-                </HaloSelectTrigger>
-                <HaloSelectContent>
-                  <HaloSelectItem value="employee">Empleado</HaloSelectItem>
-                  <HaloSelectItem value="admin">Administrador</HaloSelectItem>
-                </HaloSelectContent>
-              </HaloSelect>
-            </HaloFieldContent>
-          </HaloField>
-          <div className="pt-1">
-            <HaloCardButton type="submit" variant="secondary">
+      <OnboardingShell step={2}>
+        <CardHeader>
+          <CardTitle>Tu equipo</CardTitle>
+          <CardDescription>Invitá por email de Google a quienes van a vender.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <form action={inviteEmployee} className="flex flex-col gap-4">
+            <input type="hidden" name="returnTo" value="/onboarding" />
+            <Field label="Email de Google" name="email" type="email" placeholder="empleado@gmail.com" required />
+            <SelectField
+              label="Rol"
+              name="role"
+              defaultValue="employee"
+              options={[
+                { value: 'employee', label: 'Empleado' },
+                { value: 'admin', label: 'Administrador' },
+              ]}
+            />
+            <Button type="submit" variant="outline" size="lg">
               Agregar empleado
-            </HaloCardButton>
-          </div>
-        </form>
-        <form action={finishEmployees}>
-          <HaloCardButton type="submit" variant="secondary">
-            Ya cargué mi equipo, continuar
-          </HaloCardButton>
-        </form>
-      </Shell>
+            </Button>
+          </form>
+          <form action={finishEmployees}>
+            <Button type="submit" size="lg" className="w-full">
+              Ya cargué mi equipo, continuar
+            </Button>
+          </form>
+        </CardContent>
+      </OnboardingShell>
     );
   }
 

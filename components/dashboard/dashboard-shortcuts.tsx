@@ -2,16 +2,36 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { HaloButton } from '@/components/ui/halo-button';
+import {
+  BarChart3,
+  Package,
+  ShoppingCart,
+  UserCog,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
-const routes = [
-  { href: '/ventas', label: 'Vender', key: 'V' },
-  { href: '/productos', label: 'Mercadería', key: 'P' },
-  { href: '/clientes', label: 'Clientes', key: 'C' },
-  { href: '/caja', label: 'Caja', key: 'A' },
-  { href: '/reportes', label: 'Reportes', key: 'R' },
-  { href: '/empleados', label: 'Equipo', key: 'E' },
+const routes: Array<{ href: string; label: string; key: string; icon: LucideIcon }> = [
+  { href: '/ventas', label: 'Vender', key: 'V', icon: ShoppingCart },
+  { href: '/caja', label: 'Caja', key: 'A', icon: Wallet },
+  { href: '/productos', label: 'Mercadería', key: 'P', icon: Package },
+  { href: '/clientes', label: 'Clientes', key: 'C', icon: Users },
+  { href: '/reportes', label: 'Reportes', key: 'R', icon: BarChart3 },
+  { href: '/empleados', label: 'Equipo', key: 'E', icon: UserCog },
 ];
+
+function isTypingTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement ||
+    target.isContentEditable
+  );
+}
 
 export function DashboardShortcuts() {
   const router = useRouter();
@@ -19,7 +39,7 @@ export function DashboardShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+      if (isTypingTarget(event.target)) return;
       const match = routes.find((route) => route.key === event.key.toUpperCase());
       if (match) router.push(match.href);
     };
@@ -28,12 +48,25 @@ export function DashboardShortcuts() {
   }, [router]);
 
   return (
-    <div className="flex flex-wrap gap-3">
-      {routes.map((route) => (
-        <HaloButton key={route.href} type="button" onClick={() => router.push(route.href)}>
-          {route.label} · {route.key}
-        </HaloButton>
-      ))}
+    <div className="flex flex-col gap-2">
+      {routes.map((route) => {
+        const Icon = route.icon;
+        return (
+          <Button
+            className="h-auto w-full justify-start gap-2 px-3 py-2"
+            key={route.href}
+            onClick={() => router.push(route.href)}
+            type="button"
+            variant={route.href === '/ventas' ? 'default' : 'outline'}
+          >
+            <Icon className={cn('size-4', route.href === '/ventas' ? 'opacity-90' : 'text-muted-foreground')} />
+            <span className="flex-1 text-left">{route.label}</span>
+            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+              {route.key}
+            </kbd>
+          </Button>
+        );
+      })}
     </div>
   );
 }
