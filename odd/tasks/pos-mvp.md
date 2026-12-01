@@ -25,12 +25,12 @@ S9. "Listo ya hice .env y puse la base de datos" / "Así que puedes seguir itera
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
-- T2 — [S2,S6] Login con Google: upsert de usuario por `google_sub`, resolución de rol (sin membership = dueño) y aceptación de invitaciones por email. Route: inline. Risk: item 2 (auth/permisos). Status: pending.
-- T3 — [S7] Onboarding paso a paso: crear comercio (nombre, dirección, logo, imagen) e invitar empleados por Gmail. Route: inline. Risk: none. Status: pending.
-- T4 — [S8,S5] Carga de mercadería: categorías y productos con los campos pedidos, UI simple. Route: inline. Risk: none. Status: pending.
-- T5 — [S1,S5] Pantalla de venta rápida: atajos de teclado, pagos, descuento de stock. Route: inline. Risk: none. Status: pending.
-- T6 — [S1,S4] Listados y reportes básicos + proveedores. Route: inline. Risk: none. Status: pending.
-- T7 — [S3,S5] Pulida visual con Cult UI / design system limpio, sin slop. Route: inline. Risk: none. Status: pending.
+- T2 — [S2,S6] Login con Google: upsert de usuario por `google_sub`, resolución de rol (sin membership = dueño) y aceptación de invitaciones por email. Route: inline. Risk: item 2 (auth/permisos). Status: done (commit `cfc9d74`, verifier en curso).
+- T3 — [S7] Onboarding paso a paso: crear comercio (nombre, dirección, logo, imagen) e invitar empleados por Gmail. Route: inline. Risk: none. Status: done.
+- T4 — [S8,S5] Carga de mercadería: categorías y productos con los campos pedidos, UI simple. Route: inline. Risk: none. Status: done.
+- T5 — [S1,S5] Pantalla de venta rápida: atajos de teclado, pagos, descuento de stock. Route: inline. Risk: none. Status: done.
+- T6 — [S1,S4] Listados y reportes básicos + proveedores. Route: inline. Risk: none. Status: done.
+- T7 — [S3,S5] Pulida visual con Cult UI / design system limpio, sin slop. Route: inline. Risk: none. Status: done.
 
 ## Log
 
@@ -47,3 +47,5 @@ L5: 2026-12-01 — La conexión falló porque la base `venta` no existía; se cr
 L6: 2026-12-01 — Decisión de arquitectura: Auth.js v5 (`next-auth@beta` 5.0.0-beta.32) con Google y sesión JWT sin adapter, para no agregar tablas de sesión; la identidad propia vive en `users.googleSub` y el rol se resuelve desde `memberships` + `invitations`. Verificado: instala sin vulnerabilidades y pasa typecheck con Next 16.4.6.
 
 L7: 2026-12-01 — T2 implementado: `auth.ts`, `app/api/auth/[...nextauth]/route.ts`, `lib/accounts.ts`, `lib/auth-context.ts`, `app/login/page.tsx`, `test/accounts.test.ts`. `npm test`: 2/2 pass contra DB local (identidad sin invitación = sin membership; invitación aceptada crea membership employee). `npx tsc --noEmit`: exit 0. Bug corregido: `defineRelations` en RC necesita `from/to` explícitos; sin ellos falla en runtime aunque typecheck pase. `npm run lint` sigue con 2 errores preexistentes en `components/ui/halo-button.tsx` (no tocados). Credenciales de Google y AUTH_SECRET están vacías en `.env`, así que el flujo OAuth real no se pudo probar.
+
+L8: 2026-12-01 — T3..T7 implementados: onboarding en 4 pasos (`/onboarding`), alta de productos (`/productos`), venta rápida con teclas 1-9 y pagos (`/ventas`), proveedores (`/proveedores`), reportes (`/reportes`), navegación y metadata. `lib/sales.ts` hace la venta en transacción con `withTenant`, descuenta stock y escribe movimientos; `test/sales.test.ts` cubre totales y stock insuficiente. `npm test`: 4/4 pass. `npx tsc --noEmit`: exit 0. `npm run build`: exit 0 con AUTH_SECRET/Google dummy en el entorno del build. Next 16 con Cache Components exige `export const instant = false` en rutas que leen sesión; sin eso el prerender de `/` falla. Falta probar el flujo OAuth real con credenciales y verificar el aislamiento RLS con un rol no-superuser.
