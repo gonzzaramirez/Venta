@@ -35,10 +35,10 @@ S11. "Cult UI components are shadcn/ui registry items. Install them with `npx sh
 - T5 — [S1,S5] Pantalla de venta rápida: atajos de teclado, pagos, descuento de stock. Route: inline. Risk: none. Status: done (commit `6af6aa1`).
 - T6 — [S1,S4] Listados y reportes básicos + proveedores. Route: inline. Risk: none. Status: done (commit `6af6aa1`).
 - T7 — [S3,S5] Pulida visual con Cult UI / design system limpio, sin slop. Route: inline. Risk: none. Status: done (Cult UI al máximo en T9/T11).
-- T8 — [S10] Login mock (sin Google) y alta de negocio/clientes. Route: delegated direct (1 writer, unidad independiente). Risk: item 2 (auth: bypass controlado a desarrollo). Status: done (commit `bb02d56`).
+- T8 — [S10] Login mock (sin Google) y alta de negocio/clientes. Route: delegated direct (1 writer, unidad independiente). Risk: item 2 (auth: bypass controlado a desarrollo). Status: done (commit `6bcaf22`).
 - T9 — [S11] Instalar y usar componentes Cult UI desde el registry, con tokens y reduced motion. Route: inline. Risk: none. Status: done.
 - T10 — [S10] Dashboard con atajo de venta, flujo de caja (apertura/cierre) y accesos. Route: inline. Risk: none. Status: done.
-- T11 — [S10,S11] Migrar pantallas (productos, empleados, ventas, proveedores, reportes, clientes) a Cult UI. Route: delegated direct (1 writer, superficie disjointa). Risk: none. Status: done.
+- T11 — [S10,S11] Migrar pantallas (productos, empleados, ventas, proveedores, reportes, clientes) a Cult UI. Route: delegated direct (1 writer, superficie disjointa). Risk: none. Status: done (commit `6bcaf22`).
 - T12 — [S10] Verificación: tests, typecheck, build y smoke funcional. Route: inline. Risk: none. Status: done (ver detalle en L13).
 
 ## Log
@@ -67,4 +67,6 @@ L11 (verbatim): "Cult UI components are shadcn/ui registry items. Install them w
 
 L12: 2026-12-01 — El usuario descarta Google por ahora: login mock, foco en vender y registrar flujo de caja, dashboard con accesos rápidos y Cult UI al máximo. Se reabre T7 y se agregan T8..T12. Plan: primero documentar los componentes leídos, instalarlos con el CLI, y después migrar pantallas.
 
+
 L13: 2026-12-01 — Ejecutado T8..T12. Instalados 13 componentes de Cult UI vía `npx shadcn@latest add @cult-ui/...` (halo-button/card/input/field/select/tabs/badge/notification/progress/switch/segmented, rolling-number, analytics-chart); se leyeron sus docs antes de usarlos y se parchearon 3 reglas de lint en componentes de registry ya instalados. `components/forms/text-field.tsx` compone HaloField + HaloInput porque el CLI sobrescribió `components/ui/field.tsx`. Login mock con Credentials gateado por `MOCK_AUTH === 'true' && NODE_ENV !== 'production'`; Google queda intacto. Dashboard con métricas animadas, gráfico, atajos de teclado y estado de caja; `/caja` con apertura/cierre y desglose por método de pago; `/ventas/historial`. Verificación: `npx tsc --noEmit` exit 0, `npm test` 8/8, `npm run build` exit 0 (14 rutas), smoke en `next dev`: provider `credentials` activo, callback 200, sesión con email demo; con `next start` (NODE_ENV=production) el mock queda fuera y Google sigue disponible. Se seteó AUTH_SECRET temporal solo de desarrollo en `.env`. Falta revisión independiente del cambio de auth.
+L14: 2026-12-01 — Verificación independiente de T8: gate MOCK_AUTH PASS en dev/prod, identidad mock normalizada y sin credenciales de Google, datos intactos ante login inválido. Blocker B1: el commit de auth no era shippable aislado porque importaba componentes Cult UI del commit siguiente. Corrección: helpers `isMockAuthEnabled`/`mockAuthorize` exportados, 2 tests de regresión (`test/mock-auth.test.ts`, total 10 tests) y ambas unidades reescritas en un solo commit `6bcaf22`. Recheck de B1 en curso.
