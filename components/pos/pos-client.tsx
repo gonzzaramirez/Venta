@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import { Separator } from '@/components/ui/separator';
 import { formatARS, formatNumber } from '@/lib/format';
 
-type PosProduct = {
+export type PosProduct = {
   id: string;
   name: string;
   barcode: string | null;
@@ -191,7 +191,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 aria-label="Buscar producto"
-                className="h-10 pl-8"
+                className="h-11 pl-9 text-base"
                 id="pos-search"
                 onChange={(event) => setSearch(event.target.value)}
                 onKeyDown={(event) => {
@@ -223,7 +223,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
                 const available = isAvailable(product);
                 return (
                   <Button
-                    className="h-auto min-h-28 flex-col items-stretch justify-between gap-2 rounded-[10px] p-3 text-left whitespace-normal"
+                    className="h-auto min-h-32 flex-col items-stretch justify-between gap-2 rounded-[10px] p-4 text-left whitespace-normal"
                     disabled={!available}
                     key={product.id}
                     onClick={() => add(product)}
@@ -242,10 +242,10 @@ export function PosClient({ products }: { products: PosProduct[] }) {
                         {available ? `${formatNumber(Number(product.stockQuantity))} en stock` : 'Sin stock'}
                       </span>
                     </span>
-                    <span className="line-clamp-2 text-sm leading-tight font-medium text-foreground">
+                    <span className="line-clamp-2 text-base leading-tight font-semibold text-foreground">
                       {product.name}
                     </span>
-                    <span className="font-mono text-sm text-muted-foreground tabular-nums">
+                    <span className="font-mono text-base text-muted-foreground tabular-nums">
                       {formatARS(product.salePriceCents)}
                     </span>
                   </Button>
@@ -282,7 +282,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
         <Card>
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-foreground">Carrito</h2>
+              <h2 className="text-xl font-black tracking-[-0.03em] text-obsidian">Carrito</h2>
               <span className="font-mono text-sm text-muted-foreground tabular-nums">
                 {unitCount > 0 ? `${unitCount} u.` : 'Vacío'}
               </span>
@@ -402,7 +402,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
                     {cart.length > 0 ? ` · ${unitCount} u.` : ''}
                   </p>
                 </div>
-                <p className="font-mono text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+                <p className="font-mono text-5xl font-semibold tracking-tight text-obsidian tabular-nums">
                   <RollingNumber
                     format={(value) => formatARS(Math.round(value * 100))}
                     precision={2}
@@ -411,7 +411,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
                 </p>
               </div>
 
-              <Button className="h-11 w-full text-base" disabled={cart.length === 0} size="lg" type="submit">
+              <Button className="h-12 w-full text-lg" disabled={cart.length === 0} size="lg" type="submit">
                 Cobrar
               </Button>
               <p className="text-center text-xs text-muted-foreground">

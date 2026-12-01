@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Plus, Search, Wallet } from 'lucide-react';
 import { CommandPalette } from '@/components/keyboard/command-palette';
 import { ShortcutsDialog } from '@/components/keyboard/shortcuts-dialog';
+import type { PosProduct } from '@/components/pos/pos-client';
+import { SaleDialog } from '@/components/sales/sale-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
@@ -44,11 +46,12 @@ function isTypingTarget(target: EventTarget | null) {
   );
 }
 
-export function Topbar() {
+export function Topbar({ quickProducts }: { quickProducts: PosProduct[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [saleOpen, setSaleOpen] = useState(false);
   const title = titles[pathname] ?? 'Venta';
 
   useEffect(() => {
@@ -116,14 +119,15 @@ export function Topbar() {
             <Wallet />
             Caja
           </Link>
-          <Link href="/ventas" className={buttonVariants({ size: 'sm' })}>
+          <Button onClick={() => setSaleOpen(true)} size="sm">
             <Plus />
             Nueva venta
-          </Link>
+          </Button>
         </div>
       </header>
       <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} />
       <ShortcutsDialog onOpenChange={setHelpOpen} open={helpOpen} />
+      <SaleDialog onOpenChange={setSaleOpen} open={saleOpen} products={quickProducts} />
     </>
   );
 }

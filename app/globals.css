@@ -16,8 +16,8 @@
   --color-linen-mist: #e2f6d5;
   --color-charcoal: #454745;
   --color-obsidian: #0e0f0c;
-  --color-pebble: #868685;
-  --color-slate: #6a6c6a;
+  --color-pebble: #7c8a74;
+  --color-slate: #54634d;
   --color-fog: #e8ebe6;
   --color-paper: #ffffff;
   --color-sidebar-ring: var(--sidebar-ring);
@@ -61,21 +61,21 @@
 :root {
   --background: #ffffff;
   --foreground: #454745;
-  --card: #e8ebe6;
+  --card: #f1f6ec;
   --card-foreground: #454745;
   --popover: #ffffff;
   --popover-foreground: #0e0f0c;
   --primary: #9fe870;
   --primary-foreground: #163300;
-  --secondary: #e8ebe6;
+  --secondary: #e6f0df;
   --secondary-foreground: #163300;
-  --muted: #e8ebe6;
-  --muted-foreground: #6a6c6a;
+  --muted: #eef4e8;
+  --muted-foreground: #54634d;
   --accent: #e2f6d5;
   --accent-foreground: #163300;
   --destructive: #cb272f;
-  --border: #e8ebe6;
-  --input: #868685;
+  --border: #dfe7d9;
+  --input: #7c8a74;
   --ring: #163300;
   --chart-1: #9fe870;
   --chart-2: #163300;

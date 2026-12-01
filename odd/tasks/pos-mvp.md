@@ -63,6 +63,11 @@ S14. "hay un archivo en la raiz del proyecto DESING.MD necesito que lo uses de r
 - T27 — [S14] Reestilizar dashboard, POS, catálogo y reportes (display type, dark card, lime CTA). Route: inline. Risk: none. Status: done.
 - T28 — [S14] Login/onboarding con la nueva identidad. Route: inline. Risk: none. Status: done.
 - T29 — [S14] Verificación: tsc, lint, tests, build y smoke visual. Route: inline. Risk: none. Status: done (detalle en L26).
+- T30 — [S15] Neutros secundarios menos grises (verdes apagados) y cards fog. Route: inline. Risk: none. Status: done.
+- T31 — [S15] Tabla reutilizable con TanStack Table v9 (sort/paginación/búsqueda). Route: inline. Risk: none. Status: done.
+- T32 — [S15] Catálogo full-width con dialogs de alta; eliminar layout formulario-izquierda/tabla-derecha. Route: inline. Risk: none. Status: done.
+- T33 — [S15] Modal de venta grande animado desde “Nueva venta”. Route: inline. Risk: none. Status: done.
+- T34 — [S15] Verificación final. Route: inline. Risk: none. Status: done (detalle en L27).
 
 ## Log
 
@@ -115,3 +120,7 @@ L23 (verbatim): "hay un archivo en la raiz del proyecto DESING.MD necesito que l
 L24: 2026-12-01 — Se adopta DESIGN.md (referencia Wise): Forest Ink #163300, Lime Voltage #9fe870, Fog #e8ebe6, Linen Mist #e2f6d5, Charcoal #454745, Obsidian #0e0f0c, Pebble #868685. Inter 400–900 con display black y tracking negativo, CTA en pills lima, cards/inputs 10px, sin gradientes ni sombras decorativas. Se reemplazan los acentos Halo por superficies planas y se mantiene motion de Animate UI.
 
 L25: 2026-12-01 — S14 implementado. Tokens Wise en globals.css (forest/lime/fog/linen/charcoal/obsidian/pebble/slate), Inter reemplaza Instrument Sans, botones y nav en pill, cards/inputs 10px, card surface Fog, sidebar con activo lime, CTA primaria lima. Dashboard con KPI destacado Forest Ink y número lime; chart en paleta lime/forest; login con display “Vendé rápido.”; onboarding con progreso lima. Se quitaron HaloCard/HaloProgress de las pantallas para eliminar gradientes; Magic UI queda en BlurFade y Animate UI en primitivas. Verificación: tsc 0, lint 0 errores (6 warnings de registry), tests 10/10, build 0 (13 rutas), smoke visual con 0 errores de consola en dashboard, POS, productos, reportes y login. Nota: “Wise Sans” no está disponible; se usa Inter Black 900 con tracking -0.04em como indica el propio DESIGN.md.
+
+L26: 2026-12-01 — Segunda pasada sobre DESIGN.md: se quita el gris secundario. `--muted-foreground` y `--slate` pasan a verde apagado (#54634d), `--pebble` #7c8a74, `--border` #dfe7d9, `--input` #7c8a74, `--card` #f1f6ec. Cards/inputs siguen en 10px; sidebar activo lima; login con display y CTA lima.
+
+L27: 2026-12-01 — Catálogo y venta rediseñados. TanStack Table v9 (`useTable`, `tableFeatures`, `createSortedRowModel`, `createPaginatedRowModel`) en `components/data-table/data-table.tsx`; tablas client para productos/clientes/proveedores con búsqueda, orden y paginación. Se elimina el layout formulario-izquierda/tabla-derecha: cada página tiene stats + tabla full-width y un Dialog animado de alta (`CreateDialog`). “Nueva venta” en el topbar abre `SaleDialog` grande (96vw/1180px, 28px radius) con el POS completo a dos columnas, tipografía y total más grandes; los productos rápidos se cargan en el layout del shell. Bugs corregidos: `getPaginatedRowModel` necesitaba registrar `createPaginatedRowModel()`; `DialogContent` tenía `sm:max-w-sm` y dejaba el modal angosto; faltaba `await connection()` en las páginas reescritas. Verificación: tsc 0, lint 0 errores (6 warnings), tests 10/10, build 0, smoke con 0 errores de consola; probado alta de producto (dialog), tabla paginada 46 registros/5 páginas, modal de venta y tecla 1 agregando al carrito.
