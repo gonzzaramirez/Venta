@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { invitations, memberships, users } from '@/db/schema';
 
@@ -34,9 +34,10 @@ export async function resolveGoogleIdentity(identity: GoogleIdentity) {
     .from(invitations)
     .where(
       and(
-        eq(invitations.email, email),
+        sql`lower(${invitations.email}) = ${email}`,
         isNull(invitations.acceptedAt),
         isNull(invitations.revokedAt),
+        gt(invitations.expiresAt, new Date()),
       ),
     )
     .limit(1);

@@ -72,3 +72,70 @@ test('a pending invitation creates an employee membership and is marked accepted
   const [accepted] = await db.select().from(invitations).where(eq(invitations.id, invite.id));
   assert.ok(accepted.acceptedAt);
 });
+
+test('an expired invitation does not create a membership', async () => {
+  const suffix = unique('expired');
+  const [tenant] = await db.insert(tenants).values({ slug: suffix, name: 'Test kiosco' }).returning();
+  tenantIds.push(tenant.id);
+  const email = `${suffix}@example.com`;
+  const [invite] = await db
+    .insert(invitations)
+    .values({ tenantId: tenant.id, email, role: 'employee', expiresAt: new Date('2020-01-01T00:00:00Z') })
+    .returning();
+
+  const result = await resolveGoogleIdentity({ googleSub: suffix, email, name: 'Expired', imageUrl: null });
+  userIds.push(result.user.id);
+
+  const rows = await db.select().from(memberships).where(eq(memberships.userId, result.user.id));
+  assert.equal(rows.length, 0);
+  assert.equal(result.invitation, null);
+  const [after] = await db.select().from(invitations).where(eq(invitations.id, invite.id));
+  assert.equal(after.acceptedAt, null);
+});
+
+test('a revoked invitation does not create a membership', async () => {
+  const suffix = unique('revoked');
+  const [tenant] = await db.insert(tenants).values({ slug: suffix, name: 'Test kiosco' }).returning();
+  tenantIds.push(tenant.id);
+  const email = `${suffix}@example.com`;
+  const [invite] = await db
+    .insert(invitations)
+    .values({ tenantId: tenant.id, email, role: 'employee', revokedAt: new Date() })
+    .returning();
+
+  const result = await resolveGoogleIdentity({ googleSub: suffix, email, name: 'Revoked', imageUrl: null });
+  userIds.push(result.user.id);
+
+  const rows = await db.select().from(memberships).where(eq(memberships.userId, result.user.id));
+  assert.equal(rows.length, 0);
+  assert.equal(result.invitation, null);
+  const [after] = await db.select().from(invitations).where(eq(invitations.id, invite.id));
+  assert.equal(after.acceptedAt, null);
+});
+
+test('invitation email matching is case-insensitive', async () => {
+  const suffix = unique('mixedcase');
+  const [tenant] = await db.insert(tenants).values({ slug: suffix, name: 'Test kiosco' }).returning();
+  tenantIds.push(tenant.id);
+  const email = `${suffix}@example.com`;
+  await db.insert(invitations).values({ tenantId: tenant.id, email: email.toUpperCase(), role: 'employee' });
+
+  const result = await resolveGoogleIdentity({ googleSub: suffix, email, name: 'Mixed', imageUrl: null });
+  userIds.push(result.user.id);
+
+  const rows = await db.select().from(memberships).where(eq(memberships.userId, result.user.id));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].tenantId, tenant.id);
+});
+
+test('repeated Google sign-in is idempotent', async () => {
+  const suffix = unique('idem');
+  const email = `${suffix}@example.com`;
+  const first = await resolveGoogleIdentity({ googleSub: suffix, email, name: 'A', imageUrl: null });
+  userIds.push(first.user.id);
+  const second = await resolveGoogleIdentity({ googleSub: suffix, email, name: 'B', imageUrl: null });
+
+  assert.equal(second.user.id, first.user.id);
+  const rows = await db.select().from(memberships).where(eq(memberships.userId, first.user.id));
+  assert.equal(rows.length, 0);
+});
