@@ -55,6 +55,7 @@ S13. "bien otra itreacion en ux ui \nhttps://animate-ui.com/docs\ny componentes 
 - T21 — [S13] Command palette (Ctrl/Cmd+K) y atajos globales de navegación. Route: inline. Risk: none. Status: done.
 - T22 — [S13] Atajos del POS (1–9, /, F2, F4, F9, Esc) con ayuda visible. Route: inline. Risk: none. Status: done.
 - T23 — [S13] Verificación: tsc, tests, build, smoke y revisión de motion/teclado. Route: inline. Risk: none. Status: done (detalle en L21).
+- T24 — [S10] Seed idempotente de catálogo (~40 productos) por tenant y verificación de venta. Route: inline. Risk: none. Status: done (detalle en L22).
 
 ## Log
 
