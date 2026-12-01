@@ -166,12 +166,11 @@ export default async function Home() {
               <AnalyticsLineChart
                 data={chartData}
                 pinnedIndices={[]}
-                dotColors={['#86efac', '#4ade80', '#22c55e', '#16a34a', '#15803d', '#166534', '#14532d']}
+                dotColors={['#e2f6d5', '#c8f5a2', '#9fe870', '#7bd64e', '#4ea832', '#163300', '#054d28']}
                 gradientStops={[
-                  { offset: '0%', color: '#86efac' },
-                  { offset: '33%', color: '#4ade80' },
-                  { offset: '66%', color: '#22c55e' },
-                  { offset: '100%', color: '#16a34a' },
+                  { offset: '0%', color: '#e2f6d5' },
+                  { offset: '50%', color: '#9fe870' },
+                  { offset: '100%', color: '#163300' },
                 ]}
                 height={240}
                 valueLabel="ARS"

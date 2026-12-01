@@ -14,13 +14,6 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
-  HaloCard,
-  HaloCardContent,
-  HaloCardDescription,
-  HaloCardHeader,
-  HaloCardTitle,
-} from '@/components/ui/halo-card';
-import {
   Table,
   TableBody,
   TableCell,
@@ -57,14 +50,14 @@ export default async function SuppliersPage() {
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <HaloCard aria-label="Nuevo proveedor" interactive={false} translucent={false}>
-          <HaloCardHeader>
-            <HaloCardTitle>Nuevo proveedor</HaloCardTitle>
-            <HaloCardDescription>
+        <Card>
+          <CardHeader>
+            <CardTitle>Nuevo proveedor</CardTitle>
+            <CardDescription>
               Nombre y un contacto alcanzan para volver a pedirle mercadería.
-            </HaloCardDescription>
-          </HaloCardHeader>
-          <HaloCardContent>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
             <form action={createSupplier} className="flex flex-col gap-4">
               <TextField label="Nombre" name="name" placeholder="Distribuidora Sur" required />
               <TextField label="CUIT" name="cuit" placeholder="20-12345678-9" />
@@ -74,8 +67,8 @@ export default async function SuppliersPage() {
                 Agregar proveedor
               </Button>
             </form>
-          </HaloCardContent>
-        </HaloCard>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>
@@ -140,4 +133,5 @@ export default async function SuppliersPage() {
     </div>
   );
 }
+
 

@@ -21,17 +21,21 @@ async function googleSignIn() {
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-6 py-12">
+    <main className="flex min-h-svh items-center justify-center bg-background px-6 py-12">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+          <div className="flex size-10 items-center justify-center rounded-[10px] bg-lime-voltage text-forest-ink">
             <Store className="size-5" />
           </div>
           <div>
-            <p className="text-lg font-semibold tracking-tight">Venta</p>
+            <p className="text-lg font-semibold tracking-tight text-forest-ink">Venta</p>
             <p className="text-xs text-muted-foreground">Punto de venta para kioscos</p>
           </div>
         </div>
+
+        <h1 className="mb-6 text-4xl font-black tracking-[-0.04em] text-obsidian">
+          Vendé rápido.
+        </h1>
 
         <Card>
           <CardHeader>

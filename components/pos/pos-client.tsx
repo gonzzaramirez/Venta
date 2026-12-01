@@ -14,7 +14,6 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Field, FieldLabel } from '@/components/ui/field';
-import { HaloCard } from '@/components/ui/halo-card';
 import { Input } from '@/components/ui/input';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { RollingNumber } from '@/components/ui/rolling-number';
@@ -224,7 +223,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
                 const available = isAvailable(product);
                 return (
                   <Button
-                    className="h-auto min-h-28 flex-col items-stretch justify-between gap-2 p-3 text-left whitespace-normal"
+                    className="h-auto min-h-28 flex-col items-stretch justify-between gap-2 rounded-[10px] p-3 text-left whitespace-normal"
                     disabled={!available}
                     key={product.id}
                     onClick={() => add(product)}
@@ -280,7 +279,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
       </Card>
 
       <div className="min-[900px]:sticky min-[900px]:top-20 min-[900px]:self-start">
-        <HaloCard aria-label="Carrito y cobro" interactive={false} translucent={false}>
+        <Card>
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-foreground">Carrito</h2>
@@ -420,7 +419,7 @@ export function PosClient({ products }: { products: PosProduct[] }) {
               </p>
             </form>
           </div>
-        </HaloCard>
+        </Card>
       </div>
       <ShortcutsDialog onOpenChange={setHelpOpen} open={helpOpen} />
     </div>

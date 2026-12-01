@@ -17,13 +17,6 @@ import {
 import { Field, FieldLabel } from '@/components/ui/field';
 
 import {
-  HaloCard,
-  HaloCardContent,
-  HaloCardDescription,
-  HaloCardHeader,
-  HaloCardTitle,
-} from '@/components/ui/halo-card';
-import {
   Table,
   TableBody,
   TableCell,
@@ -79,14 +72,14 @@ export default async function ProductsPage() {
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <HaloCard aria-label="Nuevo producto" interactive={false} translucent={false}>
-          <HaloCardHeader>
-            <HaloCardTitle>Nuevo producto</HaloCardTitle>
-            <HaloCardDescription>
+        <Card>
+          <CardHeader>
+            <CardTitle>Nuevo producto</CardTitle>
+            <CardDescription>
               Con nombre y precio de venta ya podés venderlo. El resto lo completás después.
-            </HaloCardDescription>
-          </HaloCardHeader>
-          <HaloCardContent>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
             <form action={createProduct} className="flex flex-col gap-4">
               <TextField label="Nombre" name="name" placeholder="Coca-Cola 500 ml" required />
               <TextField label="Código de barras" name="barcode" placeholder="7791234567890" />
@@ -127,8 +120,8 @@ export default async function ProductsPage() {
                 Agregar producto
               </Button>
             </form>
-          </HaloCardContent>
-        </HaloCard>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>
@@ -208,4 +201,5 @@ export default async function ProductsPage() {
     </div>
   );
 }
+
 

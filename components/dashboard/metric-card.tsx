@@ -1,7 +1,6 @@
 'use client';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { MagicCard } from '@/components/ui/magic-card';
 import { RollingNumber } from '@/components/ui/rolling-number';
 import { formatARS, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -27,29 +26,17 @@ export function MetricCard({
 }) {
   const format = kind === 'money' ? formatARS : formatNumber;
 
-  const body = (
-    <>
-      <p className="text-sm font-medium text-muted-foreground">{label}</p>
-      <div className="space-y-1">
-        <p className="font-mono text-3xl font-semibold tracking-tight text-foreground tabular-nums">
-          <RollingNumber format={format} precision={0} value={value} />
-        </p>
-        {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
-      </div>
-    </>
-  );
-
   if (featured) {
     return (
-      <MagicCard
-        className={cn('h-full rounded-xl', className)}
-        gradientColor="#10b981"
-        gradientFrom="#6ee7b7"
-        gradientOpacity={0.12}
-        gradientTo="#047857"
-      >
-        <div className="flex h-full flex-col justify-between gap-3 p-6">{body}</div>
-      </MagicCard>
+      <div className={cn('flex h-full flex-col justify-between gap-4 rounded-[28px] bg-forest-ink p-8 text-paper', className)}>
+        <p className="text-sm font-medium text-linen-mist">{label}</p>
+        <div className="space-y-1">
+          <p className="font-mono text-4xl font-semibold tracking-tight text-lime-voltage tabular-nums">
+            <RollingNumber format={format} precision={0} value={value} />
+          </p>
+          {description ? <p className="text-xs text-linen-mist/80">{description}</p> : null}
+        </div>
+      </div>
     );
   }
 

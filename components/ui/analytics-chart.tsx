@@ -40,20 +40,19 @@ export const DEFAULT_DATA: AnalyticsDataPoint[] = [
 ]
 
 export const DEFAULT_GRADIENT: AnalyticsGradientStop[] = [
-  { offset: "0%", color: "#6EE7B7" },
-  { offset: "33%", color: "#34D399" },
-  { offset: "66%", color: "#10B981" },
-  { offset: "100%", color: "#047857" },
+  { offset: "0%", color: "#e2f6d5" },
+  { offset: "50%", color: "#9fe870" },
+  { offset: "100%", color: "#163300" },
 ]
 
 export const PALETTE = [
-  "#6EE7B7",
-  "#34D399",
-  "#10B981",
-  "#059669",
-  "#047857",
-  "#065F46",
-  "#064E3B",
+  "#e2f6d5",
+  "#c8f5a2",
+  "#9fe870",
+  "#7bd64e",
+  "#4ea832",
+  "#163300",
+  "#054d28",
 ]
 
 export function dotColor(i: number, n: number, overrides?: string[]) {

@@ -7,7 +7,6 @@ import { SelectField } from '@/components/forms/select-field';
 import { TextField as Field } from '@/components/forms/text-field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { HaloProgress } from '@/components/ui/halo-progress';
 import { db } from '@/db';
 import { tenants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
@@ -18,7 +17,7 @@ const steps = ['Comercio', 'Imagen', 'Equipo', 'Mercadería'];
 
 function OnboardingShell({ step, children }: { step: number; children: React.ReactNode }) {
   return (
-    <main className="min-h-svh bg-muted/40 px-6 py-10">
+    <main className="min-h-svh bg-fog/50 px-6 py-10">
       <div className="mx-auto w-full max-w-2xl">
         <div className="mb-8 flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -31,7 +30,12 @@ function OnboardingShell({ step, children }: { step: number; children: React.Rea
         </div>
 
         <div className="mb-8 space-y-3">
-          <HaloProgress value={step + 1} max={steps.length} />
+          <div className="h-2 w-full overflow-hidden rounded-full bg-fog">
+            <div
+              className="h-full rounded-full bg-lime-voltage transition-[width] duration-300"
+              style={{ width: `${((step + 1) / steps.length) * 100}%` }}
+            />
+          </div>
           <div className="flex justify-between text-xs text-muted-foreground">
             {steps.map((label, index) => (
               <span key={label} className={index <= step ? 'font-medium text-foreground' : undefined}>
@@ -56,7 +60,7 @@ export default async function OnboardingPage() {
     return (
       <OnboardingShell step={0}>
         <CardHeader>
-          <CardTitle>Tu comercio</CardTitle>
+          <CardTitle className="text-3xl font-black tracking-[-0.04em] text-obsidian">Tu comercio</CardTitle>
           <CardDescription>Empezá con el nombre y la dirección del local.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -80,7 +84,7 @@ export default async function OnboardingPage() {
     return (
       <OnboardingShell step={1}>
         <CardHeader>
-          <CardTitle>Imagen del comercio</CardTitle>
+          <CardTitle className="text-3xl font-black tracking-[-0.04em] text-obsidian">Imagen del comercio</CardTitle>
           <CardDescription>Podés dejar el logo y la portada para después.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -100,7 +104,7 @@ export default async function OnboardingPage() {
     return (
       <OnboardingShell step={2}>
         <CardHeader>
-          <CardTitle>Tu equipo</CardTitle>
+          <CardTitle className="text-3xl font-black tracking-[-0.04em] text-obsidian">Tu equipo</CardTitle>
           <CardDescription>Invitá por email de Google a quienes van a vender.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">

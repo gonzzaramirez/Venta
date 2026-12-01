@@ -30,6 +30,8 @@ S12. "Toda la ui, tenes que rehacer. esta horrible, usa cult ui, pero todo de nu
 
 S13. "bien otra itreacion en ux ui \nhttps://animate-ui.com/docs\ny componentes de aca tambien\nhttps://magicui.design/docs/installation\n\nbuscamos atajos de teclados en ventas tambien\n\nusa las skils disponibles de diseño y animate ui"
 
+S14. "hay un archivo en la raiz del proyecto DESING.MD necesito que lo uses de referencia para que toida la web tome ese estilo porfavor. Si tenes que instalar algo te doy el consentimiento"
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -56,6 +58,11 @@ S13. "bien otra itreacion en ux ui \nhttps://animate-ui.com/docs\ny componentes 
 - T22 — [S13] Atajos del POS (1–9, /, F2, F4, F9, Esc) con ayuda visible. Route: inline. Risk: none. Status: done.
 - T23 — [S13] Verificación: tsc, tests, build, smoke y revisión de motion/teclado. Route: inline. Risk: none. Status: done (detalle en L21).
 - T24 — [S10] Seed idempotente de catálogo (~40 productos) por tenant y verificación de venta. Route: inline. Risk: none. Status: done (detalle en L22).
+- T25 — [S14] Tokens Wise (forest ink, lime voltage, fog, linen mist) + Inter + radios/pills. Route: inline. Risk: none. Status: done.
+- T26 — [S14] Shell (sidebar/topbar), botones, cards e inputs al estilo Wise. Route: inline. Risk: none. Status: done.
+- T27 — [S14] Reestilizar dashboard, POS, catálogo y reportes (display type, dark card, lime CTA). Route: inline. Risk: none. Status: done.
+- T28 — [S14] Login/onboarding con la nueva identidad. Route: inline. Risk: none. Status: done.
+- T29 — [S14] Verificación: tsc, lint, tests, build y smoke visual. Route: inline. Risk: none. Status: done (detalle en L26).
 
 ## Log
 
@@ -100,3 +107,11 @@ L19 (verbatim): "bien otra itreacion en ux ui \nhttps://animate-ui.com/docs\ny c
 L20: 2026-12-01 — Tercera iteración aprobada. Plan: Animate UI CLI sobre las primitivas shadcn (dialog/select/sheet/sidebar/tooltip) con `AnimateUIProvider`; Magic UI `MagicCard` y `BlurFade` como acentos puntuales; command palette ⌘K con navegación y atajos globales; ayuda de atajos y atajos específicos del POS (1–9, /, F2, F4, F9, Esc). Motion respeta reduced motion y la frecuencia de uso: el POS no anima cada tecla.
 
 L21: 2026-12-01 — S13 implementado. Animate UI (`@animate-ui/react` 2.4.6) aplicado con `npx @animate-ui/cli@latest animate all`: 13 primitivas shadcn (dialog, select, sheet, tooltip, dropdown, tabs, collapsible, progress, switch, toggle) ahora usan primitivas animadas; `AnimateUIProvider` en el root layout. Magic UI: `MagicCard` en el KPI destacado del dashboard con spotlight verde y `BlurFade` en la sección de últimas ventas (inView). Atajos: command palette Ctrl/Cmd+K con navegación y acciones; `?` abre ayuda; atajos globales D/V/H/A/P/C/R/E; POS con 1–9, `/`, Enter, F2, F4, F9 y Esc, más botón “Atajos” y tira visible de teclas. Bug corregido: CommandDialog no envolvía en `<Command>`, lo que rompía cmdk al abrir el palette; también se removió el autoFocus del buscador del POS para que 1–9 funcione al entrar. Verificación: tsc 0, lint 0 errores (6 warnings de registry), tests 10/10, build 0 (13 rutas), smoke en navegador con 0 errores de consola; probado ⌘K, `?`, `V`, F2, F4, F9 (venta real creada) y stock descontado. Pendiente: revisar la velocidad del motion en un equipo lento y probar onboarding con usuario nuevo.
+
+L22: 2026-12-01 — Error “Producto no encontrado” reproducido: el usuario `test@gmail.com` había creado el tenant “La tablita” con 0 productos. `scripts/seed-demo.ts` ahora es idempotente y carga un catálogo de 40 productos por tenant. Ejecutado: La tablita 40 productos, demo 46 (6 previos + 40). Re-ejecución: 0 agregados. Smoke de venta sobre La tablita: Coca-Cola 500 ml, venta #1, $ 1.800,00, stock 24→23; luego se limpió la venta y se restauró el stock.
+
+L23 (verbatim): "hay un archivo en la raiz del proyecto DESING.MD necesito que lo uses de referencia para que toida la web tome ese estilo porfavor. Si tenes que instalar algo te doy el consentimiento"
+
+L24: 2026-12-01 — Se adopta DESIGN.md (referencia Wise): Forest Ink #163300, Lime Voltage #9fe870, Fog #e8ebe6, Linen Mist #e2f6d5, Charcoal #454745, Obsidian #0e0f0c, Pebble #868685. Inter 400–900 con display black y tracking negativo, CTA en pills lima, cards/inputs 10px, sin gradientes ni sombras decorativas. Se reemplazan los acentos Halo por superficies planas y se mantiene motion de Animate UI.
+
+L25: 2026-12-01 — S14 implementado. Tokens Wise en globals.css (forest/lime/fog/linen/charcoal/obsidian/pebble/slate), Inter reemplaza Instrument Sans, botones y nav en pill, cards/inputs 10px, card surface Fog, sidebar con activo lime, CTA primaria lima. Dashboard con KPI destacado Forest Ink y número lime; chart en paleta lime/forest; login con display “Vendé rápido.”; onboarding con progreso lima. Se quitaron HaloCard/HaloProgress de las pantallas para eliminar gradientes; Magic UI queda en BlurFade y Animate UI en primitivas. Verificación: tsc 0, lint 0 errores (6 warnings de registry), tests 10/10, build 0 (13 rutas), smoke visual con 0 errores de consola en dashboard, POS, productos, reportes y login. Nota: “Wise Sans” no está disponible; se usa Inter Black 900 con tracking -0.04em como indica el propio DESIGN.md.

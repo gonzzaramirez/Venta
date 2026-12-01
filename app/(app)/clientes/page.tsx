@@ -15,13 +15,6 @@ import {
 } from '@/components/ui/card';
 
 import {
-  HaloCard,
-  HaloCardContent,
-  HaloCardDescription,
-  HaloCardHeader,
-  HaloCardTitle,
-} from '@/components/ui/halo-card';
-import {
   Table,
   TableBody,
   TableCell,
@@ -62,14 +55,14 @@ export default async function CustomersPage() {
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <HaloCard aria-label="Nuevo cliente" interactive={false} translucent={false}>
-          <HaloCardHeader>
-            <HaloCardTitle>Nuevo cliente</HaloCardTitle>
-            <HaloCardDescription>
+        <Card>
+          <CardHeader>
+            <CardTitle>Nuevo cliente</CardTitle>
+            <CardDescription>
               El nombre es lo único obligatorio; los contactos ayudan a encontrarlo.
-            </HaloCardDescription>
-          </HaloCardHeader>
-          <HaloCardContent>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
             <form action={createCustomer} className="flex flex-col gap-4">
               <TextField label="Nombre" name="name" placeholder="Juan Pérez" required />
               <TextField label="Teléfono" name="phone" type="tel" placeholder="11 5555 5555" />
@@ -80,8 +73,8 @@ export default async function CustomersPage() {
                 Agregar cliente
               </Button>
             </form>
-          </HaloCardContent>
-        </HaloCard>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>
@@ -146,4 +139,5 @@ export default async function CustomersPage() {
     </div>
   );
 }
+
 
