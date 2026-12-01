@@ -1,21 +1,22 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import { ArrowRight } from 'lucide-react';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { createProduct } from '@/app/actions/catalog-admin';
 import { finishOnboarding } from '@/app/actions/products';
+import { ActionForm } from '@/components/ui/action-form';
 import { CategoriesDialog } from '@/components/catalog/categories-dialog';
 import { CreateDialog } from '@/components/catalog/create-dialog';
-import { ProductAudit } from '@/components/catalog/product-audit';
 import { ProductsTable } from '@/components/catalog/products-table';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { PageHeader } from '@/components/layout/page-header';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { withTenant } from '@/db';
-import { auditLog, categories, products, tenants, users } from '@/db/schema';
+import { categories, products, tenants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { formatARS } from '@/lib/format';
 
@@ -51,24 +52,6 @@ export default async function ProductsPage() {
       .where(eq(categories.tenantId, tenantId))
       .orderBy(categories.position, categories.name),
   );
-  const auditItems = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        id: auditLog.id,
-        action: auditLog.action,
-        entity: auditLog.entity,
-        entityId: auditLog.entityId,
-        metadata: auditLog.metadata,
-        createdAt: auditLog.createdAt,
-        actorName: users.name,
-        actorEmail: users.email,
-      })
-      .from(auditLog)
-      .leftJoin(users, eq(users.id, auditLog.userId))
-      .where(and(eq(auditLog.tenantId, tenantId), inArray(auditLog.entity, ['product', 'category'])))
-      .orderBy(desc(auditLog.createdAt))
-      .limit(50),
-  );
 
   const productCounts = new Map<string, number>();
   for (const item of items) {
@@ -103,12 +86,12 @@ export default async function ProductsPage() {
         actions={
           <>
             <CategoriesDialog categories={categorySummaries} />
-            {tenant?.onboardingStep === 'products' ? (
-              <form action={finishOnboarding}>
-                <Button size="lg" type="submit" variant="outline">
+            {items.length === 0 && tenant?.onboardingStep === 'products' ? (
+              <ActionForm action={finishOnboarding}>
+                <Button size="sm" type="submit" variant="outline">
                   Terminar configuración
                 </Button>
-              </form>
+              </ActionForm>
             ) : null}
             <CreateDialog
               action={createProduct}
@@ -131,7 +114,8 @@ export default async function ProductsPage() {
                   defaultValue="unit"
                   options={[
                     { value: 'unit', label: 'Unidad' },
-                    { value: 'kg', label: 'Kilo' },
+                    { value: 'kg', label: 'Kilo (por kg)' },
+                    { value: 'liter', label: 'Litro (por L)' },
                   ]}
                 />
               </div>
@@ -141,6 +125,11 @@ export default async function ProductsPage() {
                 defaultValue="none"
                 options={[{ value: 'none', label: 'Sin categoría' }, ...createCategoryOptions]}
               />
+              <p className="rounded-lg bg-muted/60 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+                Si elegís <strong className="font-medium text-foreground">Kilo</strong>, el precio de
+                venta es por kilo y el stock se carga en kilos. En el mostrador se pesa en gramos y el
+                importe se calcula solo.
+              </p>
               <Field
                 className="rounded-[10px] border border-border bg-paper px-3 py-2.5"
                 orientation="horizontal"
@@ -158,38 +147,23 @@ export default async function ProductsPage() {
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Productos</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">{items.length}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Stock bajo</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">{lowStock.length}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Valor de inventario</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
-              {formatARS(inventoryCents)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+        <SlimStat label="Productos activos" value={String(items.length)} />
+        <SlimStat
+          hint={lowStock.length > 0 ? 'Revisá la lista del catálogo' : 'Todo por encima del mínimo'}
+          label="Para reponer"
+          tone={lowStock.length > 0 ? 'warn' : 'ok'}
+          value={String(lowStock.length)}
+        />
+        <SlimStat hint="A precio de compra" label="Valor de inventario" value={formatARS(inventoryCents)} />
       </div>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between">
-          <div className="space-y-1">
-            <CardTitle>Catálogo</CardTitle>
-            <CardDescription>
-              Filtrá por categoría, editá precios, ajustá stock o dá de baja un producto.
-            </CardDescription>
-          </div>
-          <Badge variant="secondary">{items.length}</Badge>
+        <CardHeader>
+          <CardTitle>Catálogo</CardTitle>
+          <CardDescription>
+            Filtrá por categoría, editá precios, ajustá stock o dá de baja un producto.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <ProductsTable
@@ -213,20 +187,46 @@ export default async function ProductsPage() {
         </CardContent>
       </Card>
 
-      <div className="mt-6">
-        <ProductAudit
-          entries={auditItems.map((entry) => ({
-            id: entry.id,
-            action: entry.action,
-            entity: entry.entity,
-            entityId: entry.entityId,
-            metadata: (entry.metadata as Record<string, unknown> | null) ?? null,
-            createdAt: entry.createdAt.toISOString(),
-            actorName: entry.actorName,
-            actorEmail: entry.actorEmail,
-          }))}
-        />
+      <div className="mt-4 flex items-center justify-between text-[12.5px] text-muted-foreground">
+        <span>Los cambios de catálogo quedan registrados en Actividad.</span>
+        <Link className="inline-flex items-center gap-1 font-medium text-forest-ink hover:underline" href="/actividad">
+          Ver actividad
+          <ArrowRight className="size-3" />
+        </Link>
       </div>
     </div>
   );
 }
+
+function SlimStat({
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: 'ok' | 'warn';
+}) {
+  return (
+    <div className="rounded-2xl bg-card px-4 py-3.5 ring-1 ring-line">
+      <p className="text-[11.5px] font-medium text-muted-foreground">{label}</p>
+      <p
+        className={`nums display mt-1 text-[24px] leading-none font-semibold ${
+          tone === 'warn' ? 'text-warn' : 'text-ink'
+        }`}
+      >
+        {value}
+      </p>
+      {hint ? <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
+
+
+
+
+
+
+

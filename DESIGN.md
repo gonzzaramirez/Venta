@@ -483,3 +483,140 @@ No distinct primary action color was observed; use the extracted neutral button 
   --shadow-lg: rgba(0, 0, 0, 0.08) 0px 6px 20px 0px;
 }
 ```
+
+---
+
+# Sistema aplicado: **Mostrador**
+
+> Esta sección documenta el sistema que hoy corre en la app. Reemplaza al "Wise" como referencia de implementación: conserva el verde de marca y el lima, pero cambia el uso, la tipografía y la jerarquía de superficies.
+
+## Idea
+
+Un punto de venta no es un dashboard de SaaS: es una herramienta que se usa de pie, con apuro y con una mano. La referencia es la caja registradora, el ticket impreso y la etiqueta de góndola: números grandes, tinta oscura sobre papel, un solo acento que marca "acá se cobra".
+
+## Reglas
+
+1. **Shell oscuro, mesa clara.** Sidebar `#0F2407`, área de trabajo `#F4F6EF`. El contraste separa "dónde estoy" de "qué estoy haciendo".
+2. **Lima = acción y estado vivo, nada más.** Primario (`Cobrar`, `Vender`), ítem activo del nav, punto de caja abierta y el número que manda. Todo lo demás es tinta y hairlines.
+3. **Color con significado.** Un mismo código en POS, historial, caja y reportes:
+   - Efectivo `#5FBF35` · Débito `#2F7FD0` · Crédito `#6F5BD6` · Transferencia `#12A08D` · Mercado Pago `#33B3E8` · Otro `#8A9583`
+   - Atención / stock bajo `#B26A00` sobre `#FBF1DD`
+   - Anulado / faltante de caja `#B3261E` sobre `#FBEAE8`
+   - Cuadrado / éxito `#163300` sobre `#E9F7DE`
+4. **Tipografía con voz propia.** Bricolage Grotesque (títulos y cifras), Instrument Sans (UI), Geist Mono (códigos de barras). Números siempre tabulares (`font-variant-numeric`).
+5. **Tres niveles de superficie.** Panel blanco con hairline (`1px #E2E7D9`), bloque de datos sin tarjeta, y **un** panel oscuro por pantalla para el dato que manda. Sin sombras salvo overlays.
+6. **El dato manda.** Todo gráfico lleva ejes con valores y unidades; todo KPI lleva comparación; toda tabla lleva total o filtros.
+7. **Automatización silenciosa.** `lib/insights.ts` calcula sugerencias determinísticas (reposición, mejor hora, mix de cobro, productos frenados) sin costo de IA.
+
+## Tokens
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--paper` | `#F4F6EF` | Fondo de la app |
+| `--surface` / `--card` | `#FFFFFF` | Paneles |
+| `--ink` | `#0F1D07` | Títulos y cifras |
+| `--foreground` | `#26301F` | Texto de cuerpo |
+| `--muted-foreground` | `#66735F` | Etiquetas, apoyos |
+| `--line` | `#E2E7D9` | Hairlines |
+| `--line-strong` | `#CCD5C0` | Bordes de controles |
+| `--forest-deep` | `#0F2407` | Sidebar y paneles instrumento |
+| `--lime-voltage` | `#9FE870` | Acción primaria y acento |
+| `--forest-ink` | `#163300` | Tinta de marca sobre claro |
+
+**Radios:** paneles `16px` · controles `10px` · pills `9999px` (solo chips, badges y segmented). Nada de `rounded-3xl` en todo.
+
+**Espaciado:** base 4, escala 4/8/12/16/20/24/32/40. Card padding 20. Gap de grillas 20.
+
+**Tipografía aplicada**
+
+| Rol | Clase | Tamaño / peso |
+|---|---|---|
+| Título de página | `display` | 28–32 px / 700 / −0.03em |
+| Cifra héroe | `display nums` | 40–48 px / 700 / −0.03em |
+| Cifra de tarjeta | `display nums` | 22–26 px / 600 |
+| Título de panel | `font-heading` | 15 px / 600 |
+| Cuerpo | `font-sans` | 13.5–14 px / 400 |
+| Etiqueta | `font-sans` | 11.5–12 px / 500, color muted |
+
+**Moneda y hora:** `formatARS` no muestra `,00`; `formatARSExact` sí (tickets). Horas en 24 h. Días como "Hoy / Ayer / lun 24 nov".
+
+## Componentes
+
+- **Instrumento (panel oscuro):** fondo `--forest-deep`, cifra en lima, divisores `white/10`. Uno por pantalla como máximo.
+- **KPI tile:** panel blanco, etiqueta 11.5 px muted, cifra display 24 px, delta en badge de color, nota de 11 px.
+- **BarRows:** lista de barras horizontales con valor visible a la derecha. Se usa para horas, categorías y productos.
+- **TrendChart:** área con grilla, 5 divisiones en el eje Y con valores en pesos, fechas en el X y lectura del último punto. Nunca un gráfico sin ejes.
+- **MethodChip:** punto de color + nombre del medio. Mismo componente en POS, historial, caja y reportes.
+- **StockCell:** número + estado explícito ("Reponer", "Sin stock"). El color solo nunca comunica.
+- **Tabla:** header 11.5 px muted, filas 13.5 px, hover `muted/45`, agrupación por día con subtotal en billing.
+- **POS:** favoritos numerados 1–9 visibles, buscador con foco permanente, ticket con steppers, recibido → vuelto, F1–F6 medio, F9 cobrar, cobro sin cerrar el modal.
+
+## Movimiento
+
+- Entrada de página: `rise-in` 420 ms, una sola vez.
+- Cifras: conteo suave en el total del ticket.
+- Nada de animaciones por hover en cada card. `prefers-reduced-motion` apaga todo.
+
+## Copy
+
+- Verbos en infinitivo en acciones ("Cobrar", "Reponer", "Abrir caja").
+- Sentence case; sin MAYÚSCULAS de etiqueta.
+- El error dice qué pasó y cómo seguir; el vacío invita a la acción.
+- Nunca dos veces el mismo CTA en una pantalla.
+
+## Do / Don't
+
+**Do**
+- Un solo CTA lima por vista.
+- Ejes y valores en cada gráfico.
+- Comparar contra el período anterior.
+- Usar el color del medio de pago de forma consistente.
+- Dejar que el dato ocupe el lugar del adorno.
+
+**Don't**
+- Repetir la misma tarjeta blanca para todo.
+- Usar verde para estados que no son marca ni acción.
+- Mostrar `$ 1.234.567,00` en una tabla.
+- Poner un hero de marketing dentro de una pantalla operativa.
+- Tildar dos ítems del nav a la vez.
+
+## Archivos clave
+
+- `app/globals.css` — tokens, tipografía, utilidades `display` / `nums` / `rise-in`.
+- `lib/format.ts` — moneda, hora, días, parseo de montos en es-AR.
+- `lib/insights.ts` — snapshot del negocio + sugerencias.
+- `components/charts/trend-chart.tsx` — gráfico de serie con ejes.
+- `components/ui/data.tsx` — BarRows, MethodChip, StockCell.
+- `components/sales/quick-sale.tsx` — el mostrador (modal y pantalla completa).
+
+---
+
+## Ajustes posteriores (pedido del dueño)
+
+### Paleta
+Se volvió al sistema claro original: lienzo blanco (`#FFFFFF`), tarjetas verde pálido (`#F1F6EC`), texto `#454745`, sidebar claro con pill lima en el ítem activo. Los colores semánticos (medio de pago, stock, anulado) quedaron como punto de color + texto neutro, no como fondos pastel.
+
+### Toasts
+`goey-toast` está montado en el layout raíz (`components/ui/goey-toaster.tsx`) con posición `bottom-center`, tarjeta blanca con hairline y tipografía del sistema. Toda acción avisa el resultado:
+
+- Venta cobrada (con total y vuelto) y error de cobro.
+- Apertura y cierre de caja, con el monto.
+- Producto creado, editado, stock ajustado y baja.
+- Categoría creada, renombrada y dada de baja.
+- Invitación de equipo y proveedor nuevo.
+- Pasos de configuración inicial.
+
+El patrón es `ActionForm` (`components/ui/action-form.tsx`): llama a la server action, muestra el toast del `ActionResult`, refresca los datos y cierra el diálogo. Las acciones devuelven `{ ok, title, description }` en lugar de redirigir.
+
+### Venta por peso
+`products.unit` define cómo se vende:
+
+| Unidad | Precio | Stock | Mostrador |
+|---|---|---|---|
+| `unit` | por unidad | unidades | stepper +/− |
+| `kg` | por kilo | kilos | se pesa en gramos |
+| `liter` | por litro | litros | se carga en litros |
+
+En el POS, tocar un producto por kilo abre **Pesar producto**: se ingresa el peso en gramos (como lo muestra la balanza), hay atajos de 100 g / 250 g / 500 g / 1 kg y el importe se calcula en vivo. Ejemplo: $1.000/kg + 500 g = **$500**.
+
+La línea del ticket muestra `0,5 kg × $1.000 /kg` y permite corregir el peso. El catálogo muestra `$1.000 /kg` y el stock en kilos.

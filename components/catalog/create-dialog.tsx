@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
+import { ActionForm } from '@/components/ui/action-form';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { ActionResult } from '@/lib/action-result';
 
 export function CreateDialog({
   action,
@@ -19,7 +21,7 @@ export function CreateDialog({
   submitLabel = 'Guardar',
   children,
 }: {
-  action: (formData: FormData) => void | Promise<void>;
+  action: (formData: FormData) => Promise<ActionResult | void>;
   triggerLabel: string;
   title: string;
   description: string;
@@ -39,12 +41,16 @@ export function CreateDialog({
           <DialogTitle className="text-2xl font-black tracking-[-0.03em]">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <form action={action} className="flex flex-col gap-4">
+        <ActionForm
+          action={action}
+          className="flex flex-col gap-4"
+          onSuccess={() => setOpen(false)}
+        >
           {children}
           <Button className="mt-2 w-full" size="lg" type="submit">
             {submitLabel}
           </Button>
-        </form>
+        </ActionForm>
       </DialogContent>
     </Dialog>
   );

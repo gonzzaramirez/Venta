@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import { SaleDialog } from '@/components/sales/sale-dialog';
 import type { PosProduct } from '@/lib/pos';
 
-const SaleContext = createContext<{ openSale: () => void } | null>(null);
+const SaleContext = createContext<{ openSale: () => void; products: PosProduct[] } | null>(null);
 
 export function useSale() {
   const context = useContext(SaleContext);
@@ -20,7 +20,7 @@ export function SaleProvider({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const value = useMemo(() => ({ openSale: () => setOpen(true) }), []);
+  const value = useMemo(() => ({ openSale: () => setOpen(true), products }), [products]);
 
   return (
     <SaleContext.Provider value={value}>

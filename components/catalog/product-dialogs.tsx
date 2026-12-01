@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Archive, MoreHorizontal, PackagePlus, Pencil } from 'lucide-react';
 import { adjustStock, deactivateProduct, updateProduct } from '@/app/actions/catalog-admin';
+import { ActionForm } from '@/components/ui/action-form';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { Button } from '@/components/ui/button';
@@ -45,9 +46,8 @@ export type ProductDialogRow = {
 
 const unitOptions = [
   { value: 'unit', label: 'Unidad' },
-  { value: 'kg', label: 'Kilo' },
-  { value: 'gram', label: 'Gramo' },
-  { value: 'liter', label: 'Litro' },
+  { value: 'kg', label: 'Kilo (precio por kg)' },
+  { value: 'liter', label: 'Litro (precio por litro)' },
 ];
 
 function toPriceInput(cents: number) {
@@ -87,12 +87,10 @@ export function EditProductDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          action={async (formData) => {
-            await updateProduct(formData);
-            onOpenChange(false);
-          }}
+        <ActionForm
+          action={updateProduct}
           className="grid gap-4"
+          onSuccess={() => onOpenChange(false)}
         >
           <input name="id" type="hidden" value={product.id} />
           <TextField defaultValue={product.name} label="Nombre" name="name" required />
@@ -155,7 +153,7 @@ export function EditProductDialog({
           <Button className="mt-2 w-full" size="lg" type="submit">
             Guardar cambios
           </Button>
-        </form>
+        </ActionForm>
       </DialogContent>
     </Dialog>
   );
@@ -182,12 +180,10 @@ export function StockDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          action={async (formData) => {
-            await adjustStock(formData);
-            onOpenChange(false);
-          }}
+        <ActionForm
+          action={adjustStock}
           className="grid gap-4"
+          onSuccess={() => onOpenChange(false)}
         >
           <input name="id" type="hidden" value={product.id} />
           <SelectField
@@ -213,7 +209,7 @@ export function StockDialog({
           <Button className="mt-2 w-full" size="lg" type="submit">
             Registrar ajuste
           </Button>
-        </form>
+        </ActionForm>
       </DialogContent>
     </Dialog>
   );
@@ -241,12 +237,10 @@ export function DeactivateProductDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          action={async (formData) => {
-            await deactivateProduct(formData);
-            onOpenChange(false);
-          }}
+        <ActionForm
+          action={deactivateProduct}
           className="flex flex-col gap-3"
+          onSuccess={() => onOpenChange(false)}
         >
           <input name="id" type="hidden" value={product.id} />
           <div className="flex justify-end gap-2">
@@ -257,7 +251,7 @@ export function DeactivateProductDialog({
               Dar de baja
             </Button>
           </div>
-        </form>
+        </ActionForm>
       </DialogContent>
     </Dialog>
   );
@@ -320,3 +314,5 @@ export function ProductRowActions({
     </>
   );
 }
+
+

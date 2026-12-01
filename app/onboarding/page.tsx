@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { createTenant, finishEmployees, inviteEmployee, saveBranding } from '@/app/actions/onboarding';
 import { SelectField } from '@/components/forms/select-field';
+import { ActionForm } from '@/components/ui/action-form';
 import { TextField as Field } from '@/components/forms/text-field';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,33 +18,45 @@ const steps = ['Comercio', 'Imagen', 'Equipo', 'Mercadería'];
 
 function OnboardingShell({ step, children }: { step: number; children: React.ReactNode }) {
   return (
-    <main className="min-h-svh bg-fog/50 px-6 py-10">
-      <div className="mx-auto w-full max-w-2xl">
-        <div className="mb-8 flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Store className="size-5" />
+    <main className="min-h-svh bg-background px-6 py-10">
+      <div className="mx-auto w-full max-w-xl">
+        <div className="mb-9 flex items-center gap-3">
+          <div className="flex size-9 items-center justify-center rounded-[10px] bg-lime-voltage text-forest-ink">
+            <Store className="size-4.5" strokeWidth={2.2} />
           </div>
           <div>
-            <p className="text-lg font-semibold tracking-tight">Venta</p>
-            <p className="text-xs text-muted-foreground">Configurá tu comercio en cuatro pasos</p>
+            <p className="text-[14px] font-semibold text-ink">Venta</p>
+            <p className="text-[11.5px] text-muted-foreground">Configurá tu comercio en cuatro pasos</p>
           </div>
         </div>
 
-        <div className="mb-8 space-y-3">
-          <div className="h-2 w-full overflow-hidden rounded-full bg-fog">
-            <div
-              className="h-full rounded-full bg-lime-voltage transition-[width] duration-300"
-              style={{ width: `${((step + 1) / steps.length) * 100}%` }}
-            />
-          </div>
-          <div className="flex justify-between text-xs text-muted-foreground">
-            {steps.map((label, index) => (
-              <span key={label} className={index <= step ? 'font-medium text-foreground' : undefined}>
-                {label}
-              </span>
-            ))}
-          </div>
-        </div>
+        <ol className="mb-7 flex items-center gap-2">
+          {steps.map((label, index) => {
+            const done = index < step;
+            const active = index === step;
+            return (
+              <li className="flex flex-1 items-center gap-2" key={label}>
+                <span
+                  className={`nums flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    done
+                      ? 'bg-forest-ink text-lime-voltage'
+                      : active
+                        ? 'bg-lime-voltage text-forest-ink'
+                        : 'bg-muted text-muted-foreground'
+                  }`}
+                >
+                  {done ? '✓' : index + 1}
+                </span>
+                <span
+                  className={`text-[12px] ${active ? 'font-medium text-ink' : 'text-muted-foreground'}`}
+                >
+                  {label}
+                </span>
+                {index < steps.length - 1 ? <span className="h-px flex-1 bg-line" /> : null}
+              </li>
+            );
+          })}
+        </ol>
 
         <Card>{children}</Card>
       </div>
@@ -60,18 +73,18 @@ export default async function OnboardingPage() {
     return (
       <OnboardingShell step={0}>
         <CardHeader>
-          <CardTitle className="text-3xl font-black tracking-[-0.04em] text-obsidian">Tu comercio</CardTitle>
+          <CardTitle className="display text-[26px] font-bold text-ink">Tu comercio</CardTitle>
           <CardDescription>Empezá con el nombre y la dirección del local.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={createTenant} className="flex flex-col gap-4">
+          <ActionForm action={createTenant} className="flex flex-col gap-4">
             <Field label="Nombre del comercio" name="name" placeholder="Kiosco La Esquina" required />
             <Field label="Dirección" name="address" placeholder="Av. Rivadavia 1234" />
             <Field label="CUIT (opcional)" name="cuit" placeholder="20-12345678-9" />
-            <Button type="submit" size="lg" className="mt-2">
+            <Button className="mt-2" size="lg" type="submit">
               Continuar
             </Button>
-          </form>
+          </ActionForm>
         </CardContent>
       </OnboardingShell>
     );
@@ -84,17 +97,17 @@ export default async function OnboardingPage() {
     return (
       <OnboardingShell step={1}>
         <CardHeader>
-          <CardTitle className="text-3xl font-black tracking-[-0.04em] text-obsidian">Imagen del comercio</CardTitle>
+          <CardTitle className="display text-[26px] font-bold text-ink">Imagen del comercio</CardTitle>
           <CardDescription>Podés dejar el logo y la portada para después.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={saveBranding} className="flex flex-col gap-4">
+          <ActionForm action={saveBranding} className="flex flex-col gap-4">
             <Field label="URL del logo" name="logoUrl" placeholder="https://..." defaultValue={tenant.logoUrl ?? ''} />
             <Field label="URL de la imagen" name="imageUrl" placeholder="https://..." defaultValue={tenant.imageUrl ?? ''} />
-            <Button type="submit" size="lg" className="mt-2">
+            <Button className="mt-2" size="lg" type="submit">
               Continuar
             </Button>
-          </form>
+          </ActionForm>
         </CardContent>
       </OnboardingShell>
     );
@@ -104,12 +117,11 @@ export default async function OnboardingPage() {
     return (
       <OnboardingShell step={2}>
         <CardHeader>
-          <CardTitle className="text-3xl font-black tracking-[-0.04em] text-obsidian">Tu equipo</CardTitle>
+          <CardTitle className="display text-[26px] font-bold text-ink">Tu equipo</CardTitle>
           <CardDescription>Invitá por email de Google a quienes van a vender.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <form action={inviteEmployee} className="flex flex-col gap-4">
-            <input type="hidden" name="returnTo" value="/onboarding" />
+          <ActionForm action={inviteEmployee} className="flex flex-col gap-4" resetOnSuccess>
             <Field label="Email de Google" name="email" type="email" placeholder="empleado@gmail.com" required />
             <SelectField
               label="Rol"
@@ -120,15 +132,15 @@ export default async function OnboardingPage() {
                 { value: 'admin', label: 'Administrador' },
               ]}
             />
-            <Button type="submit" variant="outline" size="lg">
+            <Button size="lg" type="submit" variant="outline">
               Agregar empleado
             </Button>
-          </form>
-          <form action={finishEmployees}>
-            <Button type="submit" size="lg" className="w-full">
+          </ActionForm>
+          <ActionForm action={finishEmployees}>
+            <Button className="w-full" size="lg" type="submit">
               Ya cargué mi equipo, continuar
             </Button>
-          </form>
+          </ActionForm>
         </CardContent>
       </OnboardingShell>
     );
@@ -136,3 +148,5 @@ export default async function OnboardingPage() {
 
   redirect('/productos');
 }
+
+

@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
 import { auditLog, categories, products, stockMovements } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
+import type { ActionResult } from '@/lib/action-result';
 
 const PRODUCT_UNITS = ['unit', 'kg', 'gram', 'liter'] as const;
 type ProductUnit = (typeof PRODUCT_UNITS)[number];
@@ -69,7 +70,7 @@ async function requireTenant() {
 // Categories
 // ---------------------------------------------------------------------------
 
-export async function createCategory(formData: FormData) {
+export async function createCategory(formData: FormData): Promise<ActionResult> {
   const { userId, tenantId } = await requireTenant();
   const name = readName(formData, 'name', 'El nombre de la categoría', 80);
 
@@ -104,9 +105,10 @@ export async function createCategory(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  return { ok: true, title: 'Categoría creada', description: name };
 }
 
-export async function renameCategory(formData: FormData) {
+export async function renameCategory(formData: FormData): Promise<ActionResult> {
   const { userId, tenantId } = await requireTenant();
   const id = readId(formData, 'La categoría');
   const name = readName(formData, 'name', 'El nombre de la categoría', 80);
@@ -148,9 +150,10 @@ export async function renameCategory(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  return { ok: true, title: 'Categoría renombrada', description: name };
 }
 
-export async function deactivateCategory(formData: FormData) {
+export async function deactivateCategory(formData: FormData): Promise<ActionResult> {
   const { userId, tenantId } = await requireTenant();
   const id = readId(formData, 'La categoría');
 
@@ -178,13 +181,14 @@ export async function deactivateCategory(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  return { ok: true, title: 'Categoría dada de baja', description: 'Dejó de aparecer en el catálogo.' };
 }
 
 // ---------------------------------------------------------------------------
 // Products
 // ---------------------------------------------------------------------------
 
-export async function createProduct(formData: FormData) {
+export async function createProduct(formData: FormData): Promise<ActionResult> {
   const { userId, tenantId } = await requireTenant();
   const name = readName(formData, 'name', 'El nombre del producto');
   const barcode = String(formData.get('barcode') ?? '').trim() || null;
@@ -241,10 +245,10 @@ export async function createProduct(formData: FormData) {
   });
 
   revalidatePath('/productos');
-  redirect('/productos');
+  return { ok: true, title: 'Producto agregado', description: `${name} ya está en el catálogo.` };
 }
 
-export async function updateProduct(formData: FormData) {
+export async function updateProduct(formData: FormData): Promise<ActionResult> {
   const { userId, tenantId } = await requireTenant();
   const id = readId(formData, 'El producto');
   const name = readName(formData, 'name', 'El nombre del producto');
@@ -325,9 +329,10 @@ export async function updateProduct(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  return { ok: true, title: 'Cambios guardados', description: `${name} actualizado.` };
 }
 
-export async function adjustStock(formData: FormData) {
+export async function adjustStock(formData: FormData): Promise<ActionResult> {
   const { userId, tenantId } = await requireTenant();
   const id = readId(formData, 'El producto');
   const mode = String(formData.get('mode') ?? 'delta');
@@ -378,9 +383,10 @@ export async function adjustStock(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  return { ok: true, title: 'Stock ajustado', description: 'El movimiento quedó registrado.' };
 }
 
-export async function deactivateProduct(formData: FormData) {
+export async function deactivateProduct(formData: FormData): Promise<ActionResult> {
   const { userId, tenantId } = await requireTenant();
   const id = readId(formData, 'El producto');
 
@@ -408,4 +414,6 @@ export async function deactivateProduct(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  return { ok: true, title: 'Producto dado de baja', description: 'Salió del catálogo; el historial se conserva.' };
 }
+

@@ -1,35 +1,48 @@
 import { eq, sql } from 'drizzle-orm';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { HourBars } from '@/components/analytics/hour-bars';
+import { BarRows, MethodChip, methodColor } from '@/components/ui/data';
+import { TrendChart } from '@/components/charts/trend-chart';
 import { PageHeader } from '@/components/layout/page-header';
-import { ReportMetric } from '@/components/reports/report-metric';
-import { AnalyticsLineChart } from '@/components/ui/analytics-chart';
 import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
 import { categories, products, saleItems, salePayments, sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
-import { formatARS, formatNumber } from '@/lib/format';
+import { buildInsights, getSnapshot } from '@/lib/insights';
+import { formatARS, formatDelta, formatNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 export const instant = false;
 
-const METHOD_LABELS: Record<string, string> = {
-  cash: 'Efectivo',
-  debit: 'Débito',
-  credit: 'Crédito',
-  transfer: 'Transferencia',
-  mercadopago: 'Mercado Pago',
-  other: 'Otro',
-};
+const RANGES = {
+  '7': { label: '7 días', days: 7 },
+  '30': { label: '30 días', days: 30 },
+  all: { label: 'Todo', days: null },
+} as const;
 
-export default async function ReportsPage() {
+type RangeKey = keyof typeof RANGES;
+
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ rango?: string }>;
+}) {
   await connection();
+  const { rango } = await searchParams;
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
   if (!ctx.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
+  const key: RangeKey = rango === '30' || rango === 'all' ? rango : '7';
+  const days = RANGES[key].days;
+
+  const inRange = days
+    ? sql`and ${sales.soldAt} >= date_trunc('day', now()) - interval '${sql.raw(String(days - 1))} days'`
+    : sql``;
 
   const [summary] = await withTenant(tenantId, (tx) =>
     tx
@@ -39,60 +52,41 @@ export default async function ReportsPage() {
         ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::int`,
       })
       .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId}`),
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`),
   );
 
-  const byDay = await withTenant(tenantId, (tx) =>
+  const [previous] = days
+    ? await withTenant(tenantId, (tx) =>
+        tx
+          .select({ totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int` })
+          .from(sales)
+          .where(
+            sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed'
+                and ${sales.soldAt} >= date_trunc('day', now()) - interval '${sql.raw(String(days * 2 - 1))} days'
+                and ${sales.soldAt} < date_trunc('day', now()) - interval '${sql.raw(String(days - 1))} days'`,
+          ),
+      )
+    : [{ totalCents: 0 }];
+
+  const [units] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ total: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::float` })
+      .from(saleItems)
+      .innerJoin(sales, sql`${saleItems.saleId} = ${sales.id}`)
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`),
+  );
+
+  const byDayRows = await withTenant(tenantId, (tx) =>
     tx
       .select({
         day: sql<string>`to_char(${sales.soldAt}, 'YYYY-MM-DD')`,
-        totalCents: sql<number>`sum(${sales.totalCents})::int`,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+        count: sql<number>`count(*)::int`,
       })
       .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId}`)
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
       .groupBy(sql`to_char(${sales.soldAt}, 'YYYY-MM-DD')`)
-      .orderBy(sql`1 desc`)
-      .limit(8),
-  );
-
-  const topProducts = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        name: saleItems.nameSnapshot,
-        units: sql<number>`sum(${saleItems.quantity})::int`,
-        totalCents: sql<number>`sum(${saleItems.subtotalCents})::int`,
-      })
-      .from(saleItems)
-      .where(sql`${saleItems.tenantId} = ${tenantId}`)
-      .groupBy(saleItems.nameSnapshot)
-      .orderBy(sql`3 desc`)
-      .limit(6),
-  );
-
-  const byCategory = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        name: sql<string>`coalesce(${categories.name}, 'Sin categoría')`,
-        units: sql<number>`sum(${saleItems.quantity})::int`,
-        totalCents: sql<number>`sum(${saleItems.subtotalCents})::int`,
-      })
-      .from(saleItems)
-      .leftJoin(products, eq(saleItems.productId, products.id))
-      .leftJoin(categories, eq(products.categoryId, categories.id))
-      .where(sql`${saleItems.tenantId} = ${tenantId}`)
-      .groupBy(sql`coalesce(${categories.name}, 'Sin categoría')`)
-      .orderBy(sql`3 desc`)
-      .limit(8),
-  );
-
-  const lowStock = await withTenant(tenantId, (tx) =>
-    tx
-      .select({ id: products.id, name: products.name, stock: products.stockQuantity })
-      .from(products)
-      .where(
-        sql`${products.tenantId} = ${tenantId} and ${products.stockQuantity} <= ${products.minStockQuantity} and ${products.active} = true`,
-      )
-      .limit(8),
+      .orderBy(sql`1 asc`),
   );
 
   const byMethod = await withTenant(tenantId, (tx) =>
@@ -103,9 +97,9 @@ export default async function ReportsPage() {
         totalCents: sql<number>`coalesce(sum(${salePayments.amountCents}), 0)::int`,
       })
       .from(salePayments)
-      .where(eq(salePayments.tenantId, tenantId))
-      .groupBy(salePayments.method)
-      .orderBy(sql`coalesce(sum(${salePayments.amountCents}), 0) desc`),
+      .innerJoin(sales, sql`${salePayments.saleId} = ${sales.id}`)
+      .where(sql`${sales.tenantId} = ${tenantId} ${inRange}`)
+      .groupBy(salePayments.method),
   );
 
   const byHour = await withTenant(tenantId, (tx) =>
@@ -116,157 +110,258 @@ export default async function ReportsPage() {
         totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
       })
       .from(sales)
-      .where(eq(sales.tenantId, tenantId))
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
       .groupBy(sql`extract(hour from ${sales.soldAt})`)
       .orderBy(sql`1 asc`),
+  );
+
+  const topProducts = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        name: saleItems.nameSnapshot,
+        units: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::float`,
+        totalCents: sql<number>`coalesce(sum(${saleItems.subtotalCents}), 0)::int`,
+      })
+      .from(saleItems)
+      .innerJoin(sales, sql`${saleItems.saleId} = ${sales.id}`)
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
+      .groupBy(saleItems.nameSnapshot)
+      .orderBy(sql`3 desc`)
+      .limit(8),
+  );
+
+  const byCategory = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        name: sql<string>`coalesce(${categories.name}, 'Sin categoría')`,
+        totalCents: sql<number>`coalesce(sum(${saleItems.subtotalCents}), 0)::int`,
+      })
+      .from(saleItems)
+      .innerJoin(sales, sql`${saleItems.saleId} = ${sales.id}`)
+      .leftJoin(products, eq(saleItems.productId, products.id))
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
+      .groupBy(sql`coalesce(${categories.name}, 'Sin categoría')`)
+      .orderBy(sql`2 desc`)
+      .limit(6),
   );
 
   const byCashier = await withTenant(tenantId, (tx) =>
     tx
       .select({
-        name: users.name,
-        email: users.email,
+        name: sql<string>`coalesce(${users.name}, ${users.email})`,
         count: sql<number>`count(*)::int`,
         totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
       })
       .from(sales)
       .innerJoin(users, eq(sales.userId, users.id))
-      .where(eq(sales.tenantId, tenantId))
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
       .groupBy(users.id, users.name, users.email)
-      .orderBy(sql`coalesce(sum(${sales.totalCents}), 0) desc`),
+      .orderBy(sql`3 desc`),
   );
 
-  const chartData = byDay
-    .slice()
-    .reverse()
-    .map((row) => ({ date: row.day, label: 'Ventas', value: row.totalCents / 100 }));
+  const snapshot = await getSnapshot(tenantId);
+  const insights = buildInsights(snapshot);
+  const delta = days ? formatDelta(summary?.totalCents ?? 0, previous?.totalCents ?? 0) : null;
+  const chartData = fillSeries(byDayRows, days);
+  const methodTotal = byMethod.reduce((sum, row) => sum + row.totalCents, 0);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[1160px]">
       <PageHeader
+        description="Ventas, medios de pago y horarios. Todo con su número a la vista, sin exportar nada."
+        meta={
+          <div className="flex items-center gap-1 rounded-full bg-muted p-0.5">
+            {(Object.keys(RANGES) as RangeKey[]).map((option) => (
+              <Link
+                className={cn(
+                  'rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors',
+                  key === option
+                    ? 'bg-card text-ink shadow-[0_1px_2px_rgba(15,29,7,0.08)]'
+                    : 'text-muted-foreground hover:text-ink',
+                )}
+                href={`/reportes?rango=${option}`}
+                key={option}
+              >
+                {RANGES[option].label}
+              </Link>
+            ))}
+          </div>
+        }
         title="Reportes"
-        description="Lo justo para saber cómo va el comercio sin abrir una planilla."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <ReportMetric label="Total vendido" value={summary?.totalCents ?? 0} />
-        <ReportMetric label="Ventas" value={summary?.count ?? 0} kind="count" />
-        <ReportMetric label="Ticket promedio" value={summary?.ticketCents ?? 0} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi
+          delta={delta}
+          label="Vendido"
+          note={days ? `vs. ${RANGES[key].label.toLowerCase()} anteriores` : 'histórico completo'}
+          value={formatARS(summary?.totalCents ?? 0)}
+        />
+        <Kpi label="Ventas" note={`${formatNumber(units?.total ?? 0)} unidades`} value={String(summary?.count ?? 0)} />
+        <Kpi label="Ticket promedio" note="por operación" value={formatARS(summary?.ticketCents ?? 0)} />
+        <Kpi
+          label="Mejor hora"
+          note="del período"
+          value={bestHourLabel(byHour)}
+        />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader>
             <CardTitle>Ventas por día</CardTitle>
-            <CardDescription>Últimos movimientos registrados.</CardDescription>
+            <CardDescription>
+              Facturación diaria en {RANGES[key].label.toLowerCase()}. Pasá el mouse para ver el detalle.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            {chartData.length === 0 ? (
-              <p className="py-10 text-center text-sm text-muted-foreground">Todavía no hay ventas.</p>
+            {chartData.some((point) => point.value > 0) ? (
+              <TrendChart data={chartData} height={260} />
             ) : (
-              <AnalyticsLineChart data={chartData} pinnedIndices={[]} valueLabel="ARS" />
+              <p className="rounded-xl border border-dashed border-line bg-muted/30 px-4 py-12 text-center text-[12.5px] text-muted-foreground">
+                No hay ventas en este período.
+              </p>
             )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-center justify-between">
-            <div className="space-y-1">
-              <CardTitle>Stock bajo</CardTitle>
-              <CardDescription>Para reponer antes de vender.</CardDescription>
-            </div>
-            <Badge variant={lowStock.length > 0 ? 'destructive' : 'secondary'}>{lowStock.length}</Badge>
+          <CardHeader>
+            <CardTitle>Medios de pago</CardTitle>
+            <CardDescription>Cómo entra la plata.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Producto</TableHead>
-                  <TableHead className="text-right">Stock</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lowStock.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={2} className="h-20 text-center text-muted-foreground">
-                      Todo en orden.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  lowStock.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">{row.name}</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">{formatNumber(Number(row.stock))}</TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+            {byMethod.length === 0 ? (
+              <p className="py-8 text-center text-[12.5px] text-muted-foreground">Sin datos.</p>
+            ) : (
+              <ul className="space-y-3">
+                {[...byMethod]
+                  .sort((a, b) => b.totalCents - a.totalCents)
+                  .map((row) => {
+                    const share = methodTotal > 0 ? Math.round((row.totalCents / methodTotal) * 100) : 0;
+                    return (
+                      <li key={row.method}>
+                        <div className="flex items-center justify-between gap-2">
+                          <MethodChip method={row.method} />
+                          <span className="nums text-[12.5px] font-medium text-ink">
+                            {formatARS(row.totalCents)}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                            <span
+                              className="block h-full rounded-full"
+                              style={{ width: `${Math.max(2, share)}%`, backgroundColor: methodColor(row.method) }}
+                            />
+                          </span>
+                          <span className="nums w-8 text-right text-[11px] text-muted-foreground">{share}%</span>
+                        </div>
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Métodos de pago</CardTitle>
-            <CardDescription>Cómo te están pagando, por facturación.</CardDescription>
+            <CardTitle>Horarios</CardTitle>
+            <CardDescription>Facturación por hora del día. Las barras usan el mismo color que el resto del sistema.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Método</TableHead>
-                  <TableHead className="text-right">Ventas</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {byMethod.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={3} className="h-20 text-center text-muted-foreground">
-                      Todavía no hay pagos registrados.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  byMethod.map((row) => (
-                    <TableRow key={row.method}>
-                      <TableCell className="font-medium">{METHOD_LABELS[row.method] ?? row.method}</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">{row.count}</TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatARS(row.totalCents)}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+            {byHour.length === 0 ? (
+              <p className="py-8 text-center text-[12.5px] text-muted-foreground">Sin datos.</p>
+            ) : (
+              <BarRows
+                rows={byHour.map((row) => ({
+                  label: `${String(row.hour).padStart(2, '0')}:00`,
+                  value: row.totalCents,
+                  hint: `${row.count}`,
+                }))}
+                format={(value) => formatARS(value)}
+              />
+            )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Horas pico</CardTitle>
-            <CardDescription>
-              Facturación por hora del día, en orden cronológico. La barra se escala contra la mejor hora.
-            </CardDescription>
+            <CardTitle>Qué se vende</CardTitle>
+            <CardDescription>Productos por facturación del período.</CardDescription>
           </CardHeader>
           <CardContent>
-            <HourBars
-              data={byHour.map((row) => ({
-                hour: row.hour,
-                count: row.count,
-                totalCents: row.totalCents,
-              }))}
-            />
+            {topProducts.length === 0 ? (
+              <p className="py-8 text-center text-[12.5px] text-muted-foreground">Sin datos.</p>
+            ) : (
+              <ol className="space-y-2">
+                {topProducts.map((row, index) => (
+                  <li className="flex items-baseline gap-2.5" key={row.name}>
+                    <span className="nums w-4 shrink-0 text-[11px] text-muted-foreground">{index + 1}</span>
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground">{row.name}</span>
+                    <span className="nums shrink-0 text-[11px] text-muted-foreground">
+                      {formatNumber(row.units)} u.
+                    </span>
+                    <span className="nums w-20 shrink-0 text-right text-[12.5px] font-medium text-ink">
+                      {formatARS(row.totalCents)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      <Card className="mt-6">
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Por categoría</CardTitle>
+            <CardDescription>Qué familias mueven el comercio.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {byCategory.length === 0 ? (
+              <p className="py-8 text-center text-[12.5px] text-muted-foreground">Sin datos.</p>
+            ) : (
+              <BarRows
+                rows={byCategory.map((row) => ({ label: row.name, value: row.totalCents }))}
+                format={(value) => formatARS(value)}
+              />
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Lo que detectamos</CardTitle>
+            <CardDescription>Lecturas automáticas del período.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {insights.map((insight) => (
+              <div className="flex gap-2" key={insight.title}>
+                <span
+                  className={cn(
+                    'mt-1.5 size-1.5 shrink-0 rounded-full',
+                    insight.tone === 'warn' ? 'bg-warn' : insight.tone === 'ok' ? 'bg-[#5fbf35]' : 'bg-[#2f7fd0]',
+                  )}
+                />
+                <div>
+                  <p className="text-[12.5px] font-medium text-ink">{insight.title}</p>
+                  <p className="text-[12px] leading-relaxed text-muted-foreground">{insight.detail}</p>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="mt-5">
         <CardHeader>
-          <CardTitle>Ventas por cajero</CardTitle>
-          <CardDescription>Quién está vendiendo y cuánto factura.</CardDescription>
+          <CardTitle>Por cajero</CardTitle>
+          <CardDescription>Quién vende y cuánto factura en el período.</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
@@ -274,27 +369,28 @@ export default async function ReportsPage() {
               <TableRow>
                 <TableHead>Cajero</TableHead>
                 <TableHead className="text-right">Ventas</TableHead>
-                <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">Facturado</TableHead>
+                <TableHead className="text-right">Ticket promedio</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {byCashier.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={3} className="h-20 text-center text-muted-foreground">
-                    Todavía no hay ventas por cajero.
+                  <TableCell className="h-16 text-center text-muted-foreground" colSpan={4}>
+                    Sin ventas en el período.
                   </TableCell>
                 </TableRow>
               ) : (
                 byCashier.map((row) => (
-                  <TableRow key={row.email}>
-                    <TableCell>
-                      <p className="font-medium">{row.name ?? 'Sin nombre'}</p>
-                      <p className="text-xs text-muted-foreground">{row.email}</p>
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{row.count}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
+                  <TableRow key={row.name}>
+                    <TableCell className="font-medium text-ink">{row.name}</TableCell>
+                    <TableCell className="nums text-right text-muted-foreground">{row.count}</TableCell>
+                    <TableCell className="nums text-right font-medium text-ink">
                       {formatARS(row.totalCents)}
                     </TableCell>
+                    <TableCell className="nums text-right text-muted-foreground">
+                      {formatARS(row.count > 0 ? Math.round(row.totalCents / row.count) : 0)}
+                    </TableCell>
                   </TableRow>
                 ))
               )}
@@ -303,76 +399,63 @@ export default async function ReportsPage() {
         </CardContent>
       </Card>
 
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Productos más vendidos</CardTitle>
-          <CardDescription>Por facturación acumulada.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Producto</TableHead>
-                <TableHead className="text-right">Unidades</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {topProducts.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={3} className="h-20 text-center text-muted-foreground">
-                    Todavía no hay ventas.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                topProducts.map((row) => (
-                  <TableRow key={row.name}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{row.units}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{formatARS(row.totalCents)}</TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Ventas por categoría</CardTitle>
-          <CardDescription>Qué familias de productos mueven el comercio.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Categoría</TableHead>
-                <TableHead className="text-right">Unidades</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {byCategory.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={3} className="h-20 text-center text-muted-foreground">
-                    Todavía no hay ventas por categoría.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                byCategory.map((row) => (
-                  <TableRow key={row.name}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{row.units}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">{formatARS(row.totalCents)}</TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <div className="mt-4 flex justify-end">
+        <Link className={buttonVariants({ size: 'sm', variant: 'ghost' })} href="/ventas/historial">
+          Ver el detalle venta por venta
+        </Link>
+      </div>
     </div>
   );
 }
 
+function Kpi({
+  label,
+  value,
+  note,
+  delta,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  delta?: { pct: number | null; direction: 'up' | 'down' | 'flat' } | null;
+}) {
+  return (
+    <div className="rounded-2xl bg-card px-4 py-3.5 ring-1 ring-line">
+      <div className="flex items-center justify-between">
+        <p className="text-[11.5px] font-medium text-muted-foreground">{label}</p>
+        {delta && delta.pct !== null ? (
+          <Badge variant={delta.direction === 'down' ? 'warn' : delta.direction === 'up' ? 'ok' : 'neutral'}>
+            {delta.pct > 0 ? '+' : ''}
+            {delta.pct}%
+          </Badge>
+        ) : null}
+      </div>
+      <p className="nums display mt-1.5 text-[24px] leading-none font-semibold text-ink">{value}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>
+    </div>
+  );
+}
+
+function bestHourLabel(rows: Array<{ hour: number; totalCents: number }>) {
+  if (rows.length === 0) return '—';
+  const best = rows.reduce((top, row) => (row.totalCents > top.totalCents ? row : top), rows[0]);
+  return `${String(best.hour).padStart(2, '0')}:00`;
+}
+
+function fillSeries(
+  rows: Array<{ day: string; totalCents: number; count: number }>,
+  days: number | null,
+) {
+  if (!rows.length) return [];
+  if (!days) {
+    return rows.map((row) => ({ date: row.day, value: row.totalCents, count: row.count }));
+  }
+  const map = new Map(rows.map((row) => [row.day, row]));
+  const today = new Date();
+  return Array.from({ length: days }, (_, index) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - index));
+    const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const row = map.get(iso);
+    return { date: iso, value: row?.totalCents ?? 0, count: row?.count ?? 0 };
+  });
+}

@@ -2,19 +2,19 @@ import { desc, eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { ArrowRight, History, Wallet } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
-import { NewSaleButton } from '@/components/sales/new-sale-button';
-import { SaleSuccessToast } from '@/components/sales/sale-success-toast';
+import { SaleSurface } from '@/components/sales/sale-surface';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { MethodChip } from '@/components/ui/data';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
-import { cashSessions, sales, users } from '@/db/schema';
+import { salePayments, sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
-import { formatARS } from '@/lib/format';
+import { formatARS, formatTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 export const instant = false;
 
@@ -38,16 +38,9 @@ export default async function SalesPage({
         ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::int`,
       })
       .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now())`),
-  );
-
-  const [openSession] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({ id: cashSessions.id, openedAt: cashSessions.openedAt })
-      .from(cashSessions)
-      .where(sql`${cashSessions.tenantId} = ${tenantId} and ${cashSessions.closedAt} is null`)
-      .orderBy(desc(cashSessions.openedAt))
-      .limit(1),
+      .where(
+        sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' and ${sales.soldAt} >= date_trunc('day', now())`,
+      ),
   );
 
   const recent = await withTenant(tenantId, (tx) =>
@@ -59,153 +52,92 @@ export default async function SalesPage({
         soldAt: sales.soldAt,
         status: sales.status,
         cashierName: users.name,
-        cashierEmail: users.email,
+        method: sql<string | null>`min(${salePayments.method})`,
       })
       .from(sales)
       .innerJoin(users, eq(sales.userId, users.id))
+      .leftJoin(salePayments, sql`${salePayments.saleId} = ${sales.id}`)
       .where(sql`${sales.tenantId} = ${tenantId}`)
+      .groupBy(sales.id, users.name)
       .orderBy(desc(sales.soldAt))
-      .limit(8),
+      .limit(6),
   );
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[1160px]">
       <PageHeader
-        title="Ventas"
-        description="Abrí una venta, escaneá y cobrá. El resumen del día queda acá."
+        description="El mostrador: escaneá, cobrá y seguí con el próximo cliente. Sin pasos de más."
         actions={
-          <Link className={buttonVariants({ size: 'lg', variant: 'outline' })} href="/ventas/historial">
-            <History />
-            Ver historial
+          <Link className={buttonVariants({ size: 'sm', variant: 'outline' })} href="/ventas/historial">
+            Ver ventas
+            <ArrowRight className="size-3.5" />
           </Link>
         }
+        title="Vender"
       />
 
-      <SaleSuccessToast sold={sold === '1'} />
-      {sold === '1' ? (
-        <div className="mb-4 flex items-center gap-2 rounded-[10px] border border-lime-voltage/60 bg-linen-mist px-4 py-3 text-sm font-medium text-forest-ink">
-          <span className="size-2 rounded-full bg-forest-ink" />
-          Venta registrada. El stock y la caja ya quedaron actualizados.
+      {sold ? (
+        <div className="mb-4 flex items-center gap-2 rounded-xl bg-ok-soft px-3 py-2 text-[12.5px] font-medium text-forest-ink">
+          <span className="size-1.5 rounded-full bg-[#5fbf35]" />
+          Venta #{sold} registrada. El stock y la caja ya quedaron actualizados.
         </div>
       ) : null}
 
-      <Card className="overflow-hidden border-0 bg-forest-ink text-paper ring-0">
-        <CardContent className="flex flex-col gap-8 p-8 md:flex-row md:items-end md:justify-between md:p-10">
-          <div className="max-w-2xl space-y-3">
-            <div className="flex items-center gap-2 text-sm font-medium text-lime-voltage">
-              <span className="size-2 rounded-full bg-lime-voltage" />
-              Modo venta
-            </div>
-            <h2 className="text-4xl font-black tracking-[-0.04em] md:text-6xl">
-              Escaneá. Enter. Cobrá.
-            </h2>
-            <p className="max-w-xl text-base text-linen-mist/80">
-              El modal de venta queda enfocado en el escáner y el teclado. Sin pasos de más.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-linen-mist/80">
-              <span className="inline-flex items-center gap-1.5">
-                <Kbd className="bg-paper/10 text-paper">V</Kbd> abrir
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Kbd className="bg-paper/10 text-paper">Enter</Kbd> agregar
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Kbd className="bg-paper/10 text-paper">F9</Kbd> cobrar
-              </span>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-col items-start gap-3">
-            <NewSaleButton large />
-            <span className="text-xs text-linen-mist/70">
-              Atajo global: <span className="font-mono">V</span>
-            </span>
-          </div>
-        </CardContent>
-      </Card>
+      <SaleSurface />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Vendido hoy</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">{formatARS(today?.totalCents ?? 0)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Ventas hoy</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">{today?.count ?? 0}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Ticket promedio</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">{formatARS(today?.ticketCents ?? 0)}</CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
-
-      <div className="mt-6 flex items-center gap-2">
-        {openSession ? (
-          <Badge className="gap-1.5" variant="secondary">
-            <span className="size-1.5 rounded-full bg-forest-ink" />
-            Caja abierta
-          </Badge>
-        ) : (
-          <Badge variant="outline">Caja cerrada</Badge>
-        )}
-        <Link className="inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4" href="/caja">
-          <Wallet className="size-4" />
-          Ir a caja
-        </Link>
+        <SummaryTile label="Vendido hoy" value={formatARS(today?.totalCents ?? 0)} />
+        <SummaryTile label="Ventas hoy" value={String(today?.count ?? 0)} />
+        <SummaryTile label="Ticket promedio" value={formatARS(today?.ticketCents ?? 0)} />
       </div>
 
       <Card className="mt-6">
-        <CardHeader className="flex-row items-center justify-between">
-          <div className="space-y-1">
-            <CardTitle>Últimas ventas</CardTitle>
-            <CardDescription>Lo último que pasó por el mostrador.</CardDescription>
-          </div>
-          <Link className="inline-flex items-center gap-1 text-sm font-medium" href="/ventas/historial">
-            Ver todo
-            <ArrowRight className="size-4" />
+        <CardHeader>
+          <CardTitle>Últimas ventas</CardTitle>
+          <CardDescription>Lo último que pasó por el mostrador.</CardDescription>
+          <Link
+            className={cn(
+              'col-start-2 row-span-2 row-start-1 justify-self-end text-[12.5px] font-medium text-forest-ink hover:underline',
+            )}
+            href="/ventas/historial"
+          >
+            Ver todas
           </Link>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Venta</TableHead>
-                <TableHead>Hora</TableHead>
-                <TableHead>Cajero</TableHead>
-                <TableHead>Estado</TableHead>
+                <TableHead className="w-16">Venta</TableHead>
+                <TableHead className="w-20">Hora</TableHead>
+                <TableHead className="hidden sm:table-cell">Cajero</TableHead>
+                <TableHead>Medio</TableHead>
                 <TableHead className="text-right">Total</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {recent.length === 0 ? (
                 <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={5}>
-                    Todavía no hay ventas. Abrí la primera con <span className="font-mono">V</span>.
+                  <TableCell className="h-20 text-center text-muted-foreground" colSpan={5}>
+                    Todavía no hay ventas. La primera sale del mostrador de arriba.
                   </TableCell>
                 </TableRow>
               ) : (
                 recent.map((sale) => (
                   <TableRow key={sale.id}>
-                    <TableCell className="font-mono font-medium tabular-nums">#{sale.number}</TableCell>
-                    <TableCell className="font-mono text-muted-foreground tabular-nums">
-                      {sale.soldAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-                    </TableCell>
+                    <TableCell className="nums font-medium text-ink">#{sale.number}</TableCell>
+                    <TableCell className="nums text-muted-foreground">{formatTime(sale.soldAt)}</TableCell>
+                    <TableCell className="hidden text-foreground sm:table-cell">{sale.cashierName ?? 'Sin nombre'}</TableCell>
                     <TableCell>
-                      <p className="font-medium">{sale.cashierName ?? 'Sin nombre'}</p>
-                      <p className="text-xs text-muted-foreground">{sale.cashierEmail}</p>
+                      {sale.method ? <MethodChip method={sale.method} /> : <span>—</span>}
                     </TableCell>
-                    <TableCell>
-                      <Badge variant={sale.status === 'completed' ? 'secondary' : 'outline'}>
-                        {sale.status === 'completed' ? 'Completada' : 'Anulada'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatARS(sale.totalCents)}
+                    <TableCell className="text-right">
+                      <span className="nums font-medium text-ink">{formatARS(sale.totalCents)}</span>
+                      {sale.status === 'cancelled' ? (
+                        <Badge className="ml-2" variant="destructive">
+                          Anulada
+                        </Badge>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 ))
@@ -217,3 +149,13 @@ export default async function SalesPage({
     </div>
   );
 }
+
+function SummaryTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-card px-4 py-3 ring-1 ring-line">
+      <p className="text-[11.5px] font-medium text-muted-foreground">{label}</p>
+      <p className="nums display mt-1 text-[22px] leading-none font-semibold text-ink">{value}</p>
+    </div>
+  );
+}
+

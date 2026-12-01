@@ -7,6 +7,7 @@ import {
   deactivateCategory,
   renameCategory,
 } from '@/app/actions/catalog-admin';
+import { ActionForm } from '@/components/ui/action-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,12 +55,7 @@ export function CategoriesDialog({ categories }: { categories: CategorySummary[]
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          action={async (formData) => {
-            await createCategory(formData);
-          }}
-          className="flex gap-2"
-        >
+        <ActionForm action={createCategory} className="flex gap-2" resetOnSuccess>
           <Input
             aria-label="Nueva categoría"
             maxLength={80}
@@ -71,7 +67,7 @@ export function CategoriesDialog({ categories }: { categories: CategorySummary[]
             <Plus />
             Agregar
           </Button>
-        </form>
+        </ActionForm>
 
         <div className="flex items-center justify-between text-xs font-medium text-slate">
           <span>
@@ -92,12 +88,10 @@ export function CategoriesDialog({ categories }: { categories: CategorySummary[]
                 className="flex items-center gap-2 rounded-[10px] border border-border bg-paper px-3 py-2"
               >
                 {editingId === category.id ? (
-                  <form
-                    action={async (formData) => {
-                      await renameCategory(formData);
-                      setEditingId(null);
-                    }}
+                  <ActionForm
+                    action={renameCategory}
                     className="flex flex-1 items-center gap-2"
+                    onSuccess={() => setEditingId(null)}
                   >
                     <input name="id" type="hidden" value={category.id} />
                     <Input
@@ -121,7 +115,7 @@ export function CategoriesDialog({ categories }: { categories: CategorySummary[]
                     >
                       <X />
                     </Button>
-                  </form>
+                  </ActionForm>
                 ) : (
                   <>
                     <span className="flex-1 truncate font-medium text-foreground">
@@ -146,12 +140,10 @@ export function CategoriesDialog({ categories }: { categories: CategorySummary[]
                     </Button>
                     {category.active ? (
                       confirmId === category.id ? (
-                        <form
-                          action={async (formData) => {
-                            await deactivateCategory(formData);
-                            setConfirmId(null);
-                          }}
+                        <ActionForm
+                          action={deactivateCategory}
                           className="flex items-center gap-1"
+                          onSuccess={() => setConfirmId(null)}
                         >
                           <input name="id" type="hidden" value={category.id} />
                           <Button size="xs" type="submit" variant="destructive">
@@ -166,7 +158,7 @@ export function CategoriesDialog({ categories }: { categories: CategorySummary[]
                           >
                             <X />
                           </Button>
-                        </form>
+                        </ActionForm>
                       ) : (
                         <Button
                           aria-label={`Dar de baja ${category.name}`}

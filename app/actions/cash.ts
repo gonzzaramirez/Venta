@@ -5,14 +5,16 @@ import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
 import { cashSessions } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
+import type { ActionResult } from '@/lib/action-result';
+import { formatARS, centsFromInput } from '@/lib/format';
 
 function toCents(value: FormDataEntryValue | null) {
-  const amount = Number(String(value ?? '0').replace(',', '.'));
-  if (!Number.isFinite(amount) || amount < 0) throw new Error('Monto inválido');
-  return Math.round(amount * 100);
+  const cents = centsFromInput(String(value ?? ''));
+  if (!Number.isFinite(cents) || cents < 0) throw new Error('Monto inválido');
+  return cents;
 }
 
-export async function openCashSession(formData: FormData) {
+export async function openCashSession(formData: FormData): Promise<ActionResult> {
   const ctx = await getAuthContext();
   if (!ctx?.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
@@ -24,13 +26,18 @@ export async function openCashSession(formData: FormData) {
       .from(cashSessions)
       .where(and(sql`${cashSessions.tenantId} = ${tenantId}`, isNull(cashSessions.closedAt)))
       .limit(1);
-    if (open) return;
+    if (open) throw new Error('Ya hay una caja abierta');
     await tx.insert(cashSessions).values({ tenantId, userId: ctx.user.id, openingAmountCents });
   });
-  redirect('/caja');
+
+  return {
+    ok: true,
+    title: 'Caja abierta',
+    description: `Arrancás con ${formatARS(openingAmountCents)} en efectivo.`,
+  };
 }
 
-export async function closeCashSession(formData: FormData) {
+export async function closeCashSession(formData: FormData): Promise<ActionResult> {
   const ctx = await getAuthContext();
   if (!ctx?.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
@@ -42,11 +49,20 @@ export async function closeCashSession(formData: FormData) {
       .from(cashSessions)
       .where(and(sql`${cashSessions.tenantId} = ${tenantId}`, isNull(cashSessions.closedAt)))
       .limit(1);
-    if (!session) return;
+    if (!session) throw new Error('No hay una caja abierta para cerrar');
     await tx
       .update(cashSessions)
-      .set({ closedAt: new Date(), closingAmountCents, notes: String(formData.get('notes') ?? '').trim() || null })
+      .set({
+        closedAt: new Date(),
+        closingAmountCents,
+        notes: String(formData.get('notes') ?? '').trim() || null,
+      })
       .where(sql`${cashSessions.id} = ${session.id} and ${cashSessions.tenantId} = ${tenantId}`);
   });
-  redirect('/caja');
+
+  return {
+    ok: true,
+    title: 'Caja cerrada',
+    description: `Contaste ${formatARS(closingAmountCents)}. El cierre quedó en el historial.`,
+  };
 }

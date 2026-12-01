@@ -1,14 +1,11 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { PageHeader } from '@/components/layout/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { SalesHistory, type HistorySale } from '@/components/sales/sales-history';
 import { withTenant } from '@/db';
-import { sales, users } from '@/db/schema';
+import { saleItems, salePayments, sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
-import { formatARS } from '@/lib/format';
 
 export const instant = false;
 
@@ -28,72 +25,66 @@ export default async function SalesHistoryPage() {
         status: sales.status,
         discountCents: sales.discountCents,
         totalCents: sales.totalCents,
-        cashierName: users.name,
-        cashierEmail: users.email,
+        cashier: sql<string>`coalesce(${users.name}, ${users.email})`,
+        method: sql<string | null>`min(${salePayments.method})`,
       })
       .from(sales)
       .innerJoin(users, eq(sales.userId, users.id))
+      .leftJoin(salePayments, sql`${salePayments.saleId} = ${sales.id}`)
       .where(sql`${sales.tenantId} = ${tenantId}`)
+      .groupBy(sales.id, users.name, users.email)
       .orderBy(desc(sales.soldAt))
-      .limit(100),
+      .limit(500),
   );
 
-  return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        title="Historial de ventas"
-        description="Cada venta registrada, con su método y su total."
-        actions={<Badge variant="secondary">{rows.length} ventas</Badge>}
-      />
+  const ids = rows.map((row) => row.id);
+  const items =
+    ids.length > 0
+      ? await withTenant(tenantId, (tx) =>
+          tx
+            .select({
+              saleId: saleItems.saleId,
+              name: saleItems.nameSnapshot,
+              quantity: sql<number>`${saleItems.quantity}::float`,
+              unitPriceCents: saleItems.unitPriceCents,
+              subtotalCents: saleItems.subtotalCents,
+            })
+            .from(saleItems)
+            .where(inArray(saleItems.saleId, ids)),
+        )
+      : [];
 
-      <Card>
-        <CardContent className="pt-6">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-24">Venta</TableHead>
-                <TableHead>Fecha y hora</TableHead>
-                <TableHead>Cajero</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead className="text-right">Descuento</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
-                    Todavía no registraste ventas.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                rows.map((sale) => (
-                  <TableRow key={sale.id}>
-                    <TableCell className="font-mono text-sm tabular-nums">#{sale.number}</TableCell>
-                    <TableCell>{sale.soldAt.toLocaleString('es-AR')}</TableCell>
-                    <TableCell>
-                      <p className="font-medium">{sale.cashierName ?? 'Sin nombre'}</p>
-                      <p className="text-xs text-muted-foreground">{sale.cashierEmail}</p>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={sale.status === 'completed' ? 'secondary' : 'outline'}>
-                        {sale.status === 'completed' ? 'Completada' : 'Anulada'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {sale.discountCents > 0 ? formatARS(sale.discountCents) : '—'}
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-medium tabular-nums">
-                      {formatARS(sale.totalCents)}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+  const itemsBySale = new Map<string, HistorySale['items']>();
+  for (const item of items) {
+    const list = itemsBySale.get(item.saleId) ?? [];
+    list.push({
+      name: item.name,
+      quantity: item.quantity,
+      unitPriceCents: item.unitPriceCents,
+      subtotalCents: item.subtotalCents,
+    });
+    itemsBySale.set(item.saleId, list);
+  }
+
+  const data: HistorySale[] = rows.map((row) => ({
+    id: row.id,
+    number: row.number,
+    soldAt: row.soldAt.toISOString(),
+    status: row.status,
+    totalCents: row.totalCents,
+    discountCents: row.discountCents,
+    cashier: row.cashier,
+    method: row.method,
+    items: itemsBySale.get(row.id) ?? [],
+  }));
+
+  return (
+    <div className="mx-auto max-w-[1160px]">
+      <PageHeader
+        description="Buscá por número, cajero o producto y abrí cualquier venta para ver el detalle."
+        title="Ventas"
+      />
+      <SalesHistory sales={data} />
     </div>
   );
 }
-

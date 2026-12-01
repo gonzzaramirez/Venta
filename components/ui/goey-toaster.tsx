@@ -2,7 +2,6 @@
 
 import { GooeyToaster as GooeyToasterPrimitive, gooeyToast } from "goey-toast"
 import type { GooeyToasterProps } from "goey-toast"
-import "goey-toast/styles.css"
 
 export { gooeyToast }
 export type { GooeyToasterProps }
@@ -15,91 +14,119 @@ export type {
 } from "goey-toast"
 
 /**
- * Maps goey-toast's public CSS variables onto your shadcn tokens, so the toast
- * follows your theme (the `.dark` class, next-themes, ...) with no `theme` prop.
- * The variables are resolved on the toast itself, so they track whichever
- * ancestor carries `.dark`. Edit freely: anything you remove falls back to the
- * library's built-in colors.
- *
- * Assumes shadcn tokens that hold complete colors (Tailwind v4 / current shadcn).
- * On older HSL-triplet tokens, wrap each one: hsl(var(--popover)).
+ * Toast con la API de goey-toast, pero con la piel del sistema: tarjeta blanca,
+ * hairline y tipografía propia. El "blob" líquido se oculta para mantener el
+ * mismo lenguaje sobrio que el resto de la app.
  */
-const GOOEY_SHADCN_CSS = `
-.gooey-wrapper {
-  --gooey-fill: var(--popover);
-  --gooey-border: var(--border);
-  --gooey-border-width: 1px;
-  --gooey-title-default: var(--popover-foreground);
-  --gooey-title-loading: var(--popover-foreground);
-  --gooey-description: var(--muted-foreground);
-  --gooey-timestamp: var(--muted-foreground);
-  --gooey-close-fg: var(--popover-foreground);
-  --gooey-action-default-bg: var(--secondary);
-  --gooey-action-default-fg: var(--secondary-foreground);
-  --gooey-action-default-bg-hover: var(--accent);
-  --gooey-action-default-bg-active: var(--accent);
-  --gooey-progress-track: var(--muted);
-  --gooey-progress-default: var(--muted-foreground);
-  --gooey-title-success: #4CAF50;
-  --gooey-action-success-fg: #4CAF50;
-  --gooey-action-success-bg: #C8E6C9;
-  --gooey-action-success-bg-hover: #A5D6A7;
-  --gooey-action-success-bg-active: #81C784;
-  --gooey-progress-success: #4CAF50;
-  --gooey-title-error: #E53935;
-  --gooey-action-error-fg: #E53935;
-  --gooey-action-error-bg: #FFCDD2;
-  --gooey-action-error-bg-hover: #EF9A9A;
-  --gooey-action-error-bg-active: #E57373;
-  --gooey-progress-error: #E53935;
-  --gooey-title-warning: #C49000;
-  --gooey-action-warning-fg: #C49000;
-  --gooey-action-warning-bg: #FFECB3;
-  --gooey-action-warning-bg-hover: #FFE082;
-  --gooey-action-warning-bg-active: #FFD54F;
-  --gooey-progress-warning: #C49000;
-  --gooey-title-info: #1E88E5;
-  --gooey-action-info-fg: #1E88E5;
-  --gooey-action-info-bg: #BBDEFB;
-  --gooey-action-info-bg-hover: #90CAF9;
-  --gooey-action-info-bg-active: #64B5F6;
-  --gooey-progress-info: #1E88E5;
+const GOOEY_THEME_CSS = `
+[data-sonner-toaster] {
+  z-index: 80 !important;
 }
-.dark .gooey-wrapper {
-  --gooey-title-success: #66BB6A;
-  --gooey-action-success-fg: #66BB6A;
-  --gooey-action-success-bg: #1b5e20;
-  --gooey-action-success-bg-hover: #2e7d32;
-  --gooey-action-success-bg-active: #388e3c;
-  --gooey-progress-success: #66BB6A;
-  --gooey-title-error: #EF5350;
-  --gooey-action-error-fg: #EF5350;
-  --gooey-action-error-bg: #b71c1c;
-  --gooey-action-error-bg-hover: #c62828;
-  --gooey-action-error-bg-active: #d32f2f;
-  --gooey-progress-error: #EF5350;
-  --gooey-title-warning: #FFB300;
-  --gooey-action-warning-fg: #FFB300;
-  --gooey-action-warning-bg: #4a3800;
-  --gooey-action-warning-bg-hover: #5c4600;
-  --gooey-action-warning-bg-active: #6e5400;
-  --gooey-progress-warning: #FFB300;
-  --gooey-title-info: #42A5F5;
-  --gooey-action-info-fg: #42A5F5;
-  --gooey-action-info-bg: #0d47a1;
-  --gooey-action-info-bg-hover: #1565c0;
-  --gooey-action-info-bg-active: #1976d2;
-  --gooey-progress-info: #42A5F5;
+[data-sonner-toaster][data-y-position="top"] {
+  --offset-top: 68px !important;
+  --offset-right: 20px !important;
+}
+[data-sonner-toast] {
+  width: fit-content;
+  background: transparent;
+}
+.gooey-wrapper {
+  font-family: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  color: var(--foreground);
+  background: #ffffff;
+  border: 1px solid #dfe7d9;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 29, 7, 0.08), 0 1px 2px rgba(15, 29, 7, 0.04);
+  overflow: hidden;
+  --gooey-fill: #ffffff;
+  --gooey-border: #dfe7d9;
+  --gooey-title-default: #0e0f0c;
+  --gooey-title-success: #0e0f0c;
+  --gooey-title-error: #b3261e;
+  --gooey-title-warning: #9a6216;
+  --gooey-title-info: #0e0f0c;
+  --gooey-title-loading: #54634d;
+  --gooey-description: #54634d;
+  --gooey-timestamp: #7c8a74;
+  --gooey-progress-track: #eef4e8;
+  --gooey-progress-default: #163300;
+  --gooey-progress-success: #4ea832;
+  --gooey-progress-error: #cb272f;
+  --gooey-progress-warning: #9a6216;
+  --gooey-progress-info: #2f6f9e;
+}
+.gooey-blobSvg,
+.gooey-blobPath,
+.gooey-closeButton {
+  display: none !important;
+}
+.gooey-content {
+  max-height: none !important;
+  overflow: visible !important;
+}
+.gooey-description {
+  opacity: 1 !important;
+}
+.gooey-contentCompact {
+  padding: 10px 12px !important;
+}
+.gooey-contentExpanded {
+  padding: 10px 12px 14px !important;
+  min-width: 240px !important;
+  max-width: 340px !important;
+}
+.gooey-header {
+  gap: 7px !important;
+  justify-content: flex-start !important;
+  width: 100%;
+}
+.gooey-title {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.005em;
+}
+.gooey-description {
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+  margin-top: 2px !important;
+}
+.gooey-timestamp {
+  font-size: 10.5px !important;
+}
+.gooey-wrapper {
+  width: fit-content !important;
+  min-width: 210px;
+}
+.gooey-content { text-align: left !important; }
+.gooey-timestamp { display: none !important; }
+.gooey-iconWrapper {
+  color: #4ea832;
+}
+.gooey-progressBar {
+  border-radius: 999px;
 }
 `
 
 function GooeyToaster(props: GooeyToasterProps) {
   return (
     <>
-      <style>{GOOEY_SHADCN_CSS}</style>
-      <GooeyToasterPrimitive position="bottom-right" theme="system" {...props} />
+      <style>{GOOEY_THEME_CSS}</style>
+      <GooeyToasterPrimitive
+        closeButton={false}
+        position="bottom-right"
+        theme="light"
+        visibleToasts={3}
+        {...props}
+      />
     </>
   )
 }
 
 export { GooeyToaster }
+
+
+
+
+
+

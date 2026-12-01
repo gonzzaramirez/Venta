@@ -90,13 +90,13 @@ export function DataTable<TData extends Record<string, unknown>>({
                   <TableHead key={header.id} colSpan={header.colSpan}>
                     {header.isPlaceholder ? null : (
                       <button
-                        className="inline-flex items-center gap-1.5 text-left font-medium"
+                        className="group/th inline-flex items-center gap-1.5 text-left font-medium"
                         onClick={header.column.getToggleSortingHandler()}
                         type="button"
                       >
                         <table.FlexRender header={header} />
                         {header.column.getCanSort() ? (
-                          <ArrowUpDown className="size-3 text-muted-foreground" />
+                          <ArrowUpDown className="size-3 text-muted-foreground opacity-0 transition-opacity group-hover/th:opacity-100" />
                         ) : null}
                       </button>
                     )}
@@ -159,3 +159,4 @@ export function DataTable<TData extends Record<string, unknown>>({
     </div>
   );
 }
+

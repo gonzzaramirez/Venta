@@ -2,6 +2,7 @@ import { desc, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { inviteEmployee } from '@/app/actions/onboarding';
+import { ActionForm } from '@/components/ui/action-form';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField as Field } from '@/components/forms/text-field';
 import { PageHeader } from '@/components/layout/page-header';
@@ -67,8 +68,7 @@ export default async function EmployeesPage() {
             <CardDescription>Le mandás la invitación al email de Google.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={inviteEmployee} className="flex flex-col gap-4">
-              <input type="hidden" name="returnTo" value="/empleados" />
+            <ActionForm action={inviteEmployee} className="flex flex-col gap-4" resetOnSuccess>
               <Field label="Email" name="email" type="email" placeholder="empleado@gmail.com" required />
               <SelectField
                 label="Rol"
@@ -80,7 +80,7 @@ export default async function EmployeesPage() {
                 ]}
               />
               <Button type="submit">Enviar invitación</Button>
-            </form>
+            </ActionForm>
           </CardContent>
         </Card>
 
@@ -171,4 +171,5 @@ export default async function EmployeesPage() {
     </div>
   );
 }
+
 

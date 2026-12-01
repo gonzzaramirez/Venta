@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { createColumnHelper } from '@tanstack/react-table';
+import { Star } from 'lucide-react';
 import {
   ProductRowActions,
   type CatalogCategory,
@@ -10,7 +11,9 @@ import {
 import { appTableFeatures, DataTable } from '@/components/data-table/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatARS, formatNumber } from '@/lib/format';
+import { StockCell } from '@/components/ui/data';
+import { formatUnitPrice } from '@/lib/format';
+import { formatARS } from '@/lib/format';
 
 export type ProductRow = ProductDialogRow & {
   categoryName: string | null;
@@ -30,10 +33,15 @@ function buildColumns(categories: CatalogCategory[]) {
     helper.accessor('name', {
       header: 'Producto',
       cell: (info) => (
-        <div>
-          <p className="font-medium text-foreground">{info.getValue()}</p>
-          <p className="text-xs text-muted-foreground">
-            {unitLabel[info.row.original.unit] ?? 'Unidad'}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <p className="truncate font-medium text-ink">{info.getValue()}</p>
+            {info.row.original.quickSale ? (
+              <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" />
+            ) : null}
+          </div>
+          <p className="font-mono text-[11px] text-muted-foreground">
+            {info.row.original.barcode ?? 'Sin código'} · {unitLabel[info.row.original.unit] ?? 'Unidad'}
           </p>
         </div>
       ),
@@ -42,51 +50,34 @@ function buildColumns(categories: CatalogCategory[]) {
       header: 'Categoría',
       cell: (info) =>
         info.getValue() ? (
-          <Badge variant="secondary">{info.getValue()}</Badge>
+          <Badge variant="neutral">{info.getValue()}</Badge>
         ) : (
-          <span className="text-xs text-muted-foreground">Sin categoría</span>
+          <span className="text-[11.5px] text-muted-foreground">Sin categoría</span>
         ),
-    }),
-    helper.accessor('barcode', {
-      header: 'Código',
-      cell: (info) => (
-        <span className="font-mono text-xs text-muted-foreground tabular-nums">
-          {info.getValue() ?? '—'}
-        </span>
-      ),
     }),
     helper.accessor('stockQuantity', {
       header: 'Stock',
-      cell: (info) => {
-        const stock = Number(info.getValue());
-        const min = Number(info.row.original.minStockQuantity);
-        return (
-          <Badge variant={stock <= min ? 'destructive' : 'secondary'}>{formatNumber(stock)}</Badge>
-        );
-      },
+      cell: (info) => (
+        <StockCell
+          min={Number(info.row.original.minStockQuantity)}
+          stock={Number(info.getValue())}
+          unit={info.row.original.unit}
+        />
+      ),
     }),
     helper.accessor('purchasePriceCents', {
       header: 'Compra',
       cell: (info) => (
-        <span className="font-mono text-sm tabular-nums">{formatARS(info.getValue())}</span>
+        <span className="nums text-[12.5px] text-muted-foreground">{formatARS(info.getValue())}</span>
       ),
     }),
     helper.accessor('salePriceCents', {
       header: 'Venta',
       cell: (info) => (
-        <span className="font-mono text-sm font-medium tabular-nums">
-          {formatARS(info.getValue())}
+        <span className="nums text-[13px] font-medium text-ink">
+          {formatUnitPrice(info.getValue(), info.row.original.unit)}
         </span>
       ),
-    }),
-    helper.accessor('quickSale', {
-      header: 'Rápida',
-      cell: (info) =>
-        info.getValue() ? (
-          <Badge variant="secondary">Sí</Badge>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        ),
     }),
     helper.display({
       id: 'actions',
@@ -137,36 +128,24 @@ export function ProductsTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-slate">Categoría</span>
-        <Button
-          onClick={() => setCategory('all')}
-          size="xs"
-          variant={category === 'all' ? 'default' : 'outline'}
-        >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <FilterChip active={category === 'all'} count={data.length} onClick={() => setCategory('all')}>
           Todas
-          <span className="font-mono tabular-nums">{data.length}</span>
-        </Button>
+        </FilterChip>
         {filterCategories.map((item) => (
-          <Button
+          <FilterChip
+            active={category === item.id}
+            count={counts.get(item.id) ?? 0}
             key={item.id}
             onClick={() => setCategory(item.id)}
-            size="xs"
-            variant={category === item.id ? 'default' : 'outline'}
           >
             {item.name}
-            <span className="font-mono tabular-nums">{counts.get(item.id) ?? 0}</span>
-          </Button>
+          </FilterChip>
         ))}
         {uncategorized > 0 ? (
-          <Button
-            onClick={() => setCategory('none')}
-            size="xs"
-            variant={category === 'none' ? 'default' : 'outline'}
-          >
+          <FilterChip active={category === 'none'} count={uncategorized} onClick={() => setCategory('none')}>
             Sin categoría
-            <span className="font-mono tabular-nums">{uncategorized}</span>
-          </Button>
+          </FilterChip>
         ) : null}
       </div>
 
@@ -175,12 +154,38 @@ export function ProductsTable({
         data={filteredData}
         emptyMessage={
           category === 'all'
-            ? 'Todavía no cargaste productos.'
+            ? 'Todavía no cargaste productos. El primero se carga en un minuto.'
             : 'No hay productos en esta categoría.'
         }
-        searchPlaceholder="Buscar por nombre, código o categoría..."
+        pageSize={25}
+        searchPlaceholder="Buscar por nombre, código o categoría"
         searchValue={searchValue}
       />
     </div>
   );
 }
+
+function FilterChip({
+  active,
+  count,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  count: number;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Button
+      onClick={onClick}
+      size="xs"
+      type="button"
+      variant={active ? 'dark' : 'outline'}
+    >
+      {children}
+      <span className={active ? 'nums text-paper/55' : 'nums text-muted-foreground'}>{count}</span>
+    </Button>
+  );
+}
+

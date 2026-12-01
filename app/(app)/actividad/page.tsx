@@ -1,451 +1,285 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
+import { Activity, ArrowLeftRight, Package, ShoppingCart } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
-import { auditLog, products, saleItems, sales, stockMovements, users } from '@/db/schema';
+import { auditLog, products, stockMovements, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
-import { formatARS, formatNumber } from '@/lib/format';
+import { formatARS, formatDateTimeFull, formatDayLabel, formatNumber, formatTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 export const instant = false;
 
-const METHOD_LABELS: Record<string, string> = {
-  cash: 'Efectivo',
-  debit: 'Débito',
-  credit: 'Crédito',
-  transfer: 'Transferencia',
-  mercadopago: 'Mercado Pago',
-  other: 'Otro',
+type Entry = {
+  id: string;
+  at: Date;
+  kind: 'sale' | 'catalog' | 'stock';
+  title: string;
+  detail: string;
+  amount?: string;
+  actor: string;
+  href?: string;
 };
 
-const ENTITY_LABELS: Record<string, string> = {
-  product: 'Producto',
-  category: 'Categoría',
-};
+const FILTERS = {
+  todo: 'Todo',
+  ventas: 'Ventas',
+  catalogo: 'Catálogo',
+  stock: 'Stock',
+} as const;
 
-type BadgeVariant = 'default' | 'secondary' | 'outline' | 'destructive';
+type FilterKey = keyof typeof FILTERS;
 
-const ACTION_LABELS: Record<string, { label: string; variant: BadgeVariant }> = {
-  'product.created': { label: 'Producto creado', variant: 'secondary' },
-  'product.updated': { label: 'Producto editado', variant: 'outline' },
-  'product.stock_adjusted': { label: 'Stock ajustado', variant: 'default' },
-  'product.deactivated': { label: 'Producto dado de baja', variant: 'destructive' },
-  'category.created': { label: 'Categoría creada', variant: 'secondary' },
-  'category.renamed': { label: 'Categoría renombrada', variant: 'outline' },
-  'category.deactivated': { label: 'Categoría dada de baja', variant: 'destructive' },
-};
-
-const MOVEMENT_LABELS: Record<string, { label: string; variant: BadgeVariant }> = {
-  sale: { label: 'Venta', variant: 'secondary' },
-  adjustment: { label: 'Ajuste', variant: 'outline' },
-  purchase: { label: 'Compra', variant: 'default' },
-};
-
-type Meta = Record<string, unknown> | null;
-
-function asMeta(value: unknown): Meta {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function metaString(meta: Meta, key: string) {
-  const value = meta?.[key];
-  return typeof value === 'string' ? value : null;
-}
-
-function metaNumber(meta: Meta, key: string) {
-  const value = meta?.[key];
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function formatDelta(value: number) {
-  return `${value > 0 ? '+' : ''}${formatNumber(value)}`;
-}
-
-function auditDetails(meta: Meta) {
-  if (!meta) return null;
-  const parts: string[] = [];
-
-  const delta = metaNumber(meta, 'delta');
-  if (delta !== null) parts.push(`Movimiento: ${formatDelta(delta)}`);
-
-  const balance = metaNumber(meta, 'balance');
-  if (balance !== null) parts.push(`Stock final: ${formatNumber(balance)}`);
-
-  const stock = metaNumber(meta, 'stock');
-  if (stock !== null) parts.push(`Stock inicial: ${formatNumber(stock)}`);
-
-  const reason = metaString(meta, 'reason');
-  if (reason) parts.push(`Motivo: ${reason}`);
-
-  const previousName = metaString(meta, 'previousName');
-  if (previousName) parts.push(`Antes: ${previousName}`);
-
-  if (Array.isArray(meta.changed)) {
-    const changed = meta.changed.filter((item) => typeof item === 'string');
-    parts.push(changed.length > 0 ? `Campos: ${changed.join(', ')}` : 'Sin cambios de campos');
-  }
-
-  return parts.length > 0 ? parts.join(' · ') : null;
-}
-
-export default async function ActivityPage() {
+export default async function ActivityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tipo?: string }>;
+}) {
   await connection();
+  const { tipo } = await searchParams;
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
   if (!ctx.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
+  const filter: FilterKey = tipo && tipo in FILTERS ? (tipo as FilterKey) : 'todo';
 
-  const [today] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
-      })
-      .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now())`),
-  );
-
-  const [unitsToday] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        units: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::float8`,
-      })
-      .from(saleItems)
-      .innerJoin(sales, eq(sales.id, saleItems.saleId))
-      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now())`),
-  );
-
-  const [catalogAudit] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        created: sql<number>`(count(*) filter (where ${auditLog.action} = 'product.created'))::int`,
-        adjusted: sql<number>`(count(*) filter (where ${auditLog.action} = 'product.stock_adjusted'))::int`,
-      })
-      .from(auditLog)
-      .where(eq(auditLog.tenantId, tenantId)),
-  );
-
-  const saleAudit = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        id: auditLog.id,
-        metadata: auditLog.metadata,
-        createdAt: auditLog.createdAt,
-        actorName: users.name,
-        actorEmail: users.email,
-      })
-      .from(auditLog)
-      .leftJoin(users, eq(users.id, auditLog.userId))
-      .where(and(eq(auditLog.tenantId, tenantId), eq(auditLog.action, 'sale.created')))
-      .orderBy(desc(auditLog.createdAt))
-      .limit(50),
-  );
-
-  const catalogEntries = await withTenant(tenantId, (tx) =>
+  const auditRows = await withTenant(tenantId, (tx) =>
     tx
       .select({
         id: auditLog.id,
         action: auditLog.action,
         entity: auditLog.entity,
-        entityId: auditLog.entityId,
         metadata: auditLog.metadata,
         createdAt: auditLog.createdAt,
-        actorName: users.name,
-        actorEmail: users.email,
+        actor: sql<string>`coalesce(${users.name}, ${users.email}, 'Sistema')`,
       })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.userId))
-      .where(and(eq(auditLog.tenantId, tenantId), inArray(auditLog.entity, ['product', 'category'])))
+      .where(sql`${auditLog.tenantId} = ${tenantId}`)
       .orderBy(desc(auditLog.createdAt))
-      .limit(50),
+      .limit(120),
   );
 
-  const movements = await withTenant(tenantId, (tx) =>
+  const stockRows = await withTenant(tenantId, (tx) =>
     tx
       .select({
         id: stockMovements.id,
         type: stockMovements.type,
-        quantityDelta: stockMovements.quantityDelta,
-        balanceAfter: stockMovements.balanceAfter,
+        delta: stockMovements.quantityDelta,
+        balance: stockMovements.balanceAfter,
         reason: stockMovements.reason,
         createdAt: stockMovements.createdAt,
         productName: products.name,
-        actorName: users.name,
-        actorEmail: users.email,
-        saleNumber: sales.number,
+        actor: sql<string>`coalesce(${users.name}, ${users.email}, 'Sistema')`,
       })
       .from(stockMovements)
-      .leftJoin(products, eq(products.id, stockMovements.productId))
+      .innerJoin(products, eq(products.id, stockMovements.productId))
       .leftJoin(users, eq(users.id, stockMovements.userId))
-      .leftJoin(sales, eq(sales.id, stockMovements.saleId))
-      .where(eq(stockMovements.tenantId, tenantId))
+      .where(sql`${stockMovements.tenantId} = ${tenantId}`)
       .orderBy(desc(stockMovements.createdAt))
-      .limit(50),
+      .limit(80),
   );
 
+  const [stats] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        salesToday: sql<number>`count(*) filter (where ${auditLog.action} = 'sale.created' and ${auditLog.createdAt} >= date_trunc('day', now()))::int`,
+        catalogToday: sql<number>`count(*) filter (where ${auditLog.entity} in ('product','category') and ${auditLog.createdAt} >= date_trunc('day', now()))::int`,
+        total: sql<number>`count(*)::int`,
+      })
+      .from(auditLog)
+      .where(sql`${auditLog.tenantId} = ${tenantId}`),
+  );
+
+  const entries: Entry[] = [];
+
+  for (const row of auditRows) {
+    const meta = (row.metadata ?? {}) as Record<string, unknown>;
+    if (row.action === 'sale.created') {
+      const items = Array.isArray(meta.items) ? (meta.items as Array<{ name?: string; quantity?: number }>) : [];
+      const itemCount = Number(meta.itemCount ?? items.length);
+      entries.push({
+        id: row.id,
+        at: new Date(row.createdAt),
+        kind: 'sale',
+        title: `Venta #${String(meta.number ?? '')} cobrada`,
+        detail: `${itemCount} ${itemCount === 1 ? 'ítem' : 'ítems'}${
+          items.length > 0 ? ` · ${items.slice(0, 2).map((item) => item.name).filter(Boolean).join(', ')}` : ''
+        }`,
+        amount: typeof meta.totalCents === 'number' ? formatARS(meta.totalCents) : undefined,
+        actor: row.actor,
+        href: '/ventas/historial',
+      });
+      continue;
+    }
+    if (row.entity === 'product' || row.entity === 'category') {
+      entries.push({
+        id: row.id,
+        at: new Date(row.createdAt),
+        kind: 'catalog',
+        title: catalogTitle(row.action, row.entity),
+        detail: typeof meta.name === 'string' ? meta.name : 'Cambio de catálogo',
+        actor: row.actor,
+        href: '/productos',
+      });
+    }
+  }
+
+  for (const row of stockRows) {
+    const delta = Number(row.delta);
+    entries.push({
+      id: row.id,
+      at: new Date(row.createdAt),
+      kind: 'stock',
+      title:
+        row.type === 'sale'
+          ? `Stock descontado · ${row.productName}`
+          : row.type === 'purchase'
+            ? `Ingreso de stock · ${row.productName}`
+            : `Ajuste de stock · ${row.productName}`,
+      detail: `${delta > 0 ? '+' : ''}${formatNumber(delta)} · queda ${formatNumber(Number(row.balance))}${
+        row.reason ? ` · ${row.reason}` : ''
+      }`,
+      actor: row.actor,
+    });
+  }
+
+  entries.sort((a, b) => b.at.getTime() - a.at.getTime());
+  const visible = entries.filter((entry) => {
+    if (filter === 'todo') return true;
+    if (filter === 'ventas') return entry.kind === 'sale';
+    if (filter === 'catalogo') return entry.kind === 'catalog';
+    return entry.kind === 'stock';
+  });
+
+  const grouped = new Map<string, Entry[]>();
+  for (const entry of visible) {
+    const key = formatDayLabel(entry.at);
+    const list = grouped.get(key) ?? [];
+    list.push(entry);
+    grouped.set(key, list);
+  }
+
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[1000px]">
       <PageHeader
+        description="Quién vendió, quién tocó el catálogo y cómo se movió el stock. Todo con hora y responsable."
+        meta={
+          <div className="flex items-center gap-1 rounded-full bg-muted p-0.5">
+            {(Object.keys(FILTERS) as FilterKey[]).map((key) => (
+              <Link
+                className={cn(
+                  'rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors',
+                  filter === key
+                    ? 'bg-card text-ink shadow-[0_1px_2px_rgba(15,29,7,0.08)]'
+                    : 'text-muted-foreground hover:text-ink',
+                )}
+                href={`/actividad?tipo=${key}`}
+                key={key}
+              >
+                {FILTERS[key]}
+              </Link>
+            ))}
+          </div>
+        }
         title="Actividad"
-        description="Quién vendió, quién cargó productos y cómo se movió el stock, con hora y usuario."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Ventas hoy</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">
-              {formatNumber(today?.count ?? 0)}
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">{formatARS(today?.totalCents ?? 0)} vendidos</p>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Unidades vendidas hoy</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">
-              {formatNumber(unitsToday?.units ?? 0)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Productos cargados</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">
-              {formatNumber(catalogAudit?.created ?? 0)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Ajustes de stock</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">
-              {formatNumber(catalogAudit?.adjusted ?? 0)}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+        <Stat label="Ventas hoy" value={String(stats?.salesToday ?? 0)} />
+        <Stat label="Cambios de catálogo hoy" value={String(stats?.catalogToday ?? 0)} />
+        <Stat label="Eventos registrados" value={String(stats?.total ?? 0)} />
       </div>
 
-      <Card className="mt-6">
-        <CardHeader className="flex-row items-center justify-between">
-          <div className="space-y-1">
-            <CardTitle>Ventas registradas</CardTitle>
-            <CardDescription>
-              Cada venta con su cajero, medio de pago y total. Últimas 50.
-            </CardDescription>
-          </div>
-          <Badge variant="secondary">{saleAudit.length}</Badge>
+      <Card>
+        <CardHeader>
+          <CardTitle>Línea de tiempo</CardTitle>
+          <CardDescription>
+            Los últimos {visible.length} movimientos, del más nuevo al más viejo.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha y hora</TableHead>
-                <TableHead>Usuario</TableHead>
-                <TableHead>Venta</TableHead>
-                <TableHead className="text-right">Ítems</TableHead>
-                <TableHead>Medio de pago</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {saleAudit.length === 0 ? (
-                <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={6}>
-                    Todavía no hay ventas registradas.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                saleAudit.map((entry) => {
-                  const meta = asMeta(entry.metadata);
-                  const number = metaNumber(meta, 'number');
-                  const totalCents = metaNumber(meta, 'totalCents');
-                  const itemCount = metaNumber(meta, 'itemCount');
-                  const method = metaString(meta, 'method');
-                  const actor = entry.actorName ?? entry.actorEmail ?? 'Sistema';
-
-                  return (
-                    <TableRow key={entry.id}>
-                      <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
-                        {entry.createdAt.toLocaleString('es-AR')}
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-medium">{actor}</p>
-                        {entry.actorName && entry.actorEmail ? (
-                          <p className="text-xs text-muted-foreground">{entry.actorEmail}</p>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="font-mono font-medium tabular-nums">
-                        {number !== null ? `#${number}` : '—'}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {itemCount !== null ? formatNumber(itemCount) : '—'}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{method ? (METHOD_LABELS[method] ?? method) : '—'}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-medium tabular-nums">
-                        {totalCents !== null ? formatARS(totalCents) : '—'}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+        <CardContent className="space-y-5">
+          {grouped.size === 0 ? (
+            <div className="flex flex-col items-center gap-1.5 rounded-xl border border-dashed border-line bg-muted/25 px-4 py-12 text-center">
+              <Activity className="size-4 text-muted-foreground" />
+              <p className="text-[13px] font-medium text-foreground">Todavía no hay movimientos</p>
+              <p className="max-w-xs text-[12.5px] text-muted-foreground">
+                Vendé algo o cargá un producto y aparecen acá con su responsable.
+              </p>
+            </div>
+          ) : (
+            [...grouped.entries()].map(([day, list]) => (
+              <div key={day}>
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="text-[11.5px] font-semibold text-ink">{day}</span>
+                  <span className="h-px flex-1 bg-line" />
+                  <span className="text-[11px] text-muted-foreground">{list.length} eventos</span>
+                </div>
+                <ul className="space-y-1">
+                  {list.map((entry) => (
+                    <li className="flex items-start gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-muted/40" key={entry.id}>
+                      <span
+                        className={cn(
+                          'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md',
+                          entry.kind === 'sale' && 'bg-ok-soft text-forest-ink',
+                          entry.kind === 'catalog' && 'bg-[#e8f1fb] text-[#175a96]',
+                          entry.kind === 'stock' && 'bg-warn-soft text-warn',
+                        )}
+                      >
+                        {entry.kind === 'sale' ? (
+                          <ShoppingCart className="size-3" />
+                        ) : entry.kind === 'catalog' ? (
+                          <Package className="size-3" />
+                        ) : (
+                          <ArrowLeftRight className="size-3" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <p className="text-[12.5px] font-medium text-ink">{entry.title}</p>
+                          {entry.amount ? (
+                            <span className="nums text-[12.5px] font-semibold text-ink">{entry.amount}</span>
+                          ) : null}
+                        </div>
+                        <p className="truncate text-[12px] text-muted-foreground">{entry.detail}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="nums text-[11px] text-muted-foreground">{formatTime(entry.at)}</p>
+                        <p className="max-w-28 truncate text-[11px] text-muted-foreground/80">{entry.actor}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
 
-      <Card className="mt-6">
-        <CardHeader className="flex-row items-center justify-between">
-          <div className="space-y-1">
-            <CardTitle>Productos y categorías</CardTitle>
-            <CardDescription>
-              Altas, ediciones, ajustes de stock y bajas del catálogo. Últimas 50.
-            </CardDescription>
-          </div>
-          <Badge variant="secondary">{catalogEntries.length}</Badge>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Acción</TableHead>
-                <TableHead>Entidad</TableHead>
-                <TableHead>Detalle</TableHead>
-                <TableHead>Usuario</TableHead>
-                <TableHead>Fecha y hora</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {catalogEntries.length === 0 ? (
-                <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={5}>
-                    Todavía no hay movimientos en el catálogo.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                catalogEntries.map((entry) => {
-                  const meta = asMeta(entry.metadata);
-                  const action = ACTION_LABELS[entry.action] ?? {
-                    label: entry.action,
-                    variant: 'outline' as BadgeVariant,
-                  };
-                  const name = metaString(meta, 'name');
-                  const details = auditDetails(meta);
-                  const actor = entry.actorName ?? entry.actorEmail ?? 'Sistema';
-
-                  return (
-                    <TableRow key={entry.id}>
-                      <TableCell>
-                        <Badge variant={action.variant}>{action.label}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-medium">{name ?? entry.entityId?.slice(0, 8) ?? '—'}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {ENTITY_LABELS[entry.entity] ?? entry.entity}
-                        </p>
-                      </TableCell>
-                      <TableCell className="max-w-[320px] whitespace-normal text-xs text-muted-foreground">
-                        {details ?? '—'}
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-medium">{actor}</p>
-                        {entry.actorName && entry.actorEmail ? (
-                          <p className="text-xs text-muted-foreground">{entry.actorEmail}</p>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
-                        {entry.createdAt.toLocaleString('es-AR')}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      <Card className="mt-6">
-        <CardHeader className="flex-row items-center justify-between">
-          <div className="space-y-1">
-            <CardTitle>Movimientos de stock</CardTitle>
-            <CardDescription>
-              El descuento automático de cada venta, los ajustes manuales y las compras. Últimos 50.
-            </CardDescription>
-          </div>
-          <Badge variant="secondary">{movements.length}</Badge>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha y hora</TableHead>
-                <TableHead>Producto</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead className="text-right">Movimiento</TableHead>
-                <TableHead className="text-right">Stock final</TableHead>
-                <TableHead>Motivo</TableHead>
-                <TableHead>Usuario</TableHead>
-                <TableHead>Venta</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {movements.length === 0 ? (
-                <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={8}>
-                    Todavía no hay movimientos de stock.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                movements.map((movement) => {
-                  const type = MOVEMENT_LABELS[movement.type] ?? {
-                    label: movement.type,
-                    variant: 'outline' as BadgeVariant,
-                  };
-                  const actor = movement.actorName ?? movement.actorEmail ?? 'Sistema';
-
-                  return (
-                    <TableRow key={movement.id}>
-                      <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
-                        {movement.createdAt.toLocaleString('es-AR')}
-                      </TableCell>
-                      <TableCell className="font-medium">{movement.productName ?? '—'}</TableCell>
-                      <TableCell>
-                        <Badge variant={type.variant}>{type.label}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatDelta(Number(movement.quantityDelta))}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNumber(Number(movement.balanceAfter))}
-                      </TableCell>
-                      <TableCell className="max-w-[240px] whitespace-normal text-xs text-muted-foreground">
-                        {movement.reason ?? '—'}
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-medium">{actor}</p>
-                        {movement.actorName && movement.actorEmail ? (
-                          <p className="text-xs text-muted-foreground">{movement.actorEmail}</p>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="font-mono tabular-nums">
-                        {movement.saleNumber !== null ? `#${movement.saleNumber}` : '—'}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <p className="mt-3 text-[11.5px] text-muted-foreground">
+        Última actividad registrada: {auditRows[0] ? formatDateTimeFull(auditRows[0].createdAt) : '—'}
+      </p>
     </div>
   );
 }
+
+function catalogTitle(action: string, entity: string) {
+  const object = entity === 'category' ? 'categoría' : 'producto';
+  if (action.includes('create')) return `Alta de ${object}`;
+  if (action.includes('update')) return `Edición de ${object}`;
+  if (action.includes('delete') || action.includes('archive')) return `Baja de ${object}`;
+  return `Cambio en ${object}`;
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-card px-4 py-3.5 ring-1 ring-line">
+      <p className="text-[11.5px] font-medium text-muted-foreground">{label}</p>
+      <p className="nums display mt-1 text-[24px] leading-none font-semibold text-ink">{value}</p>
+    </div>
+  );
+}
+

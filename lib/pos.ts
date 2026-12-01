@@ -4,7 +4,9 @@ export type PosProduct = {
   barcode: string | null;
   salePriceCents: number;
   stockQuantity: string;
+  minStockQuantity: string;
   trackStock: boolean;
   quickSale: boolean;
+  unit: string;
   categoryName: string | null;
 };

@@ -4,8 +4,9 @@ import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
 import { suppliers } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
+import type { ActionResult } from '@/lib/action-result';
 
-export async function createSupplier(formData: FormData) {
+export async function createSupplier(formData: FormData): Promise<ActionResult> {
   const ctx = await getAuthContext();
   if (!ctx?.tenantId) redirect('/onboarding');
 
@@ -22,5 +23,6 @@ export async function createSupplier(formData: FormData) {
       phone: String(formData.get('phone') ?? '').trim() || null,
     }),
   );
-  redirect('/proveedores');
+
+  return { ok: true, title: 'Proveedor agregado', description: `${name} quedó en la lista.` };
 }

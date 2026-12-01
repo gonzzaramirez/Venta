@@ -1,25 +1,45 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "goey-toast/styles.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-instrument);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-inter);
+  --font-heading: var(--font-bricolage);
+  --font-display: var(--font-bricolage);
+
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-forest-ink: #163300;
+  --color-forest-deep: #163300;
   --color-lime-voltage: #9fe870;
   --color-spruce: #054d28;
   --color-linen-mist: #e2f6d5;
-  --color-charcoal: #454745;
-  --color-obsidian: #0e0f0c;
+  --color-charcoal: #26301f;
+  --color-obsidian: #0f1d07;
   --color-pebble: #7c8a74;
-  --color-slate: #54634d;
-  --color-fog: #e8ebe6;
-  --color-paper: #ffffff;
+  --color-slate: #5c6854;
+  --color-fog: #eef1e7;
+
+  --color-cash: #4ea832;
+  --color-debit: #2f6f9e;
+  --color-credit: #6b5aa6;
+  --color-transfer: #177e6e;
+  --color-mp: #1f8fc4;
+  --color-warn: #9a6216;
+  --color-warn-soft: #f7f0e2;
+  --color-danger: #b3261e;
+  --color-danger-soft: #f8ecea;
+  --color-ok-soft: #eaf4e2;
+
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -59,6 +79,12 @@
 }
 
 :root {
+  --paper: #ffffff;
+  --surface: #ffffff;
+  --ink: #0e0f0c;
+  --line: #dfe7d9;
+  --line-strong: #c9d6c0;
+
   --background: #ffffff;
   --foreground: #454745;
   --card: #f1f6ec;
@@ -83,6 +109,8 @@
   --chart-4: #6a6c6a;
   --chart-5: #cb272f;
   --radius: 0.625rem;
+
+  /* Shell: claro, como el sistema original */
   --sidebar: #ffffff;
   --sidebar-foreground: #163300;
   --sidebar-primary: #9fe870;
@@ -94,6 +122,12 @@
 }
 
 .dark {
+  --paper: #0e0f0c;
+  --surface: #163300;
+  --ink: #e8ebe6;
+  --line: #054d28;
+  --line-strong: #1d5c31;
+
   --background: #0e0f0c;
   --foreground: #e8ebe6;
   --card: #163300;
@@ -108,7 +142,7 @@
   --muted-foreground: #b9c4b3;
   --accent: #054d28;
   --accent-foreground: #e2f6d5;
-  --destructive: #cb272f;
+  --destructive: #ff8f86;
   --border: #054d28;
   --input: #054d28;
   --ring: #9fe870;
@@ -129,12 +163,77 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    @apply border-border;
   }
   html {
     @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "ss01" 1;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: #cdf5a6;
+    color: #10240a;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.022em;
+  }
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--ring) 70%, transparent);
+    outline-offset: 2px;
+  }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    appearance: none;
+    margin: 0;
   }
 }
+
+@utility nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@utility display {
+  font-family: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.028em;
+}
+
+@utility hairline {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility rise-in {
+  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+
