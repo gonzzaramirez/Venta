@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Activity, ArrowLeftRight, Package, ShoppingCart } from 'lucide-react';
+import Image from 'next/image';
 import { PageHeader } from '@/components/layout/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { withTenant } from '@/db';
@@ -21,6 +22,7 @@ type Entry = {
   detail: string;
   amount?: string;
   actor: string;
+  imageUrl?: string | null;
   href?: string;
 };
 
@@ -55,9 +57,11 @@ export default async function ActivityPage({
         metadata: auditLog.metadata,
         createdAt: auditLog.createdAt,
         actor: sql<string>`coalesce(${users.name}, ${users.email}, 'Sistema')`,
+        imageUrl: products.imageUrl,
       })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.userId))
+      .leftJoin(products, eq(products.id, auditLog.entityId))
       .where(sql`${auditLog.tenantId} = ${tenantId}`)
       .orderBy(desc(auditLog.createdAt))
       .limit(120),
@@ -73,6 +77,7 @@ export default async function ActivityPage({
         reason: stockMovements.reason,
         createdAt: stockMovements.createdAt,
         productName: products.name,
+        imageUrl: products.imageUrl,
         actor: sql<string>`coalesce(${users.name}, ${users.email}, 'Sistema')`,
       })
       .from(stockMovements)
@@ -111,6 +116,7 @@ export default async function ActivityPage({
         }`,
         amount: typeof meta.totalCents === 'number' ? formatARS(meta.totalCents) : undefined,
         actor: row.actor,
+        imageUrl: null,
         href: '/ventas/historial',
       });
       continue;
@@ -122,6 +128,7 @@ export default async function ActivityPage({
         kind: 'catalog',
         title: catalogTitle(row.action, row.entity),
         detail: typeof meta.name === 'string' ? meta.name : 'Cambio de catálogo',
+      imageUrl: row.imageUrl,
         actor: row.actor,
         href: '/productos',
       });
@@ -144,6 +151,7 @@ export default async function ActivityPage({
         row.reason ? ` · ${row.reason}` : ''
       }`,
       actor: row.actor,
+      imageUrl: row.imageUrl,
     });
   }
 
@@ -221,22 +229,32 @@ export default async function ActivityPage({
                 <ul className="space-y-1">
                   {list.map((entry) => (
                     <li className="flex items-start gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-muted/40" key={entry.id}>
-                      <span
-                        className={cn(
-                          'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md',
-                          entry.kind === 'sale' && 'bg-ok-soft text-forest-ink',
-                          entry.kind === 'catalog' && 'bg-[#e8f1fb] text-[#175a96]',
-                          entry.kind === 'stock' && 'bg-warn-soft text-warn',
-                        )}
-                      >
-                        {entry.kind === 'sale' ? (
-                          <ShoppingCart className="size-3" />
-                        ) : entry.kind === 'catalog' ? (
-                          <Package className="size-3" />
-                        ) : (
-                          <ArrowLeftRight className="size-3" />
-                        )}
-                      </span>
+                      {entry.imageUrl ? (
+                        <Image
+                          alt=""
+                          className="mt-0.5 size-6 shrink-0 rounded-md object-cover"
+                          height={24}
+                          src={entry.imageUrl}
+                          width={24}
+                        />
+                      ) : (
+                        <span
+                          className={cn(
+                            'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md',
+                            entry.kind === 'sale' && 'bg-ok-soft text-forest-ink',
+                            entry.kind === 'catalog' && 'bg-[#e8f1fb] text-[#175a96]',
+                            entry.kind === 'stock' && 'bg-warn-soft text-warn',
+                          )}
+                        >
+                          {entry.kind === 'sale' ? (
+                            <ShoppingCart className="size-3" />
+                          ) : entry.kind === 'catalog' ? (
+                            <Package className="size-3" />
+                          ) : (
+                            <ArrowLeftRight className="size-3" />
+                          )}
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline gap-x-2">
                           <p className="text-[12.5px] font-medium text-ink">{entry.title}</p>

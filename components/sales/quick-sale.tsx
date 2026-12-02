@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import Image from 'next/image';
 import { Minus, Plus, ScanLine, Trash2 } from 'lucide-react';
 import { createSaleInline } from '@/app/actions/sales';
 import { Button } from '@/components/ui/button';
@@ -338,6 +339,20 @@ export function QuickSale({
                   onClick={() => add(product)}
                   type="button"
                 >
+                  {product.imageUrl ? (
+                    <Image
+                      alt={product.name}
+                      className="h-20 w-full rounded-lg object-cover"
+                      height={80}
+                      src={product.imageUrl}
+                      unoptimized
+                      width={160}
+                    />
+                  ) : (
+                    <span className="flex h-20 w-full items-center justify-center rounded-lg bg-muted text-2xl font-semibold text-muted-foreground">
+                      {product.name.charAt(0).toUpperCase()}
+                    </span>
+                  )}
                   <span className="flex items-start justify-between gap-2">
                     <span className="line-clamp-2 text-[13px] leading-snug font-medium text-ink">
                       {product.name}

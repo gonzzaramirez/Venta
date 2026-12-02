@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
 import { Archive, MoreHorizontal, PackagePlus, Pencil } from 'lucide-react';
 import { adjustStock, deactivateProduct, updateProduct } from '@/app/actions/catalog-admin';
@@ -35,6 +36,7 @@ export type ProductDialogRow = {
   id: string;
   name: string;
   barcode: string | null;
+  imageUrl: string | null;
   unit: string;
   categoryId: string | null;
   stockQuantity: string;
@@ -86,6 +88,19 @@ export function EditProductDialog({
             Los cambios se guardan en el catálogo y quedan registrados en la auditoría.
           </DialogDescription>
         </DialogHeader>
+
+        {product.imageUrl ? (
+          <div className="overflow-hidden rounded-[10px] border border-border">
+            <Image
+              alt={product.name}
+              className="h-40 w-full object-cover"
+              height={160}
+              src={product.imageUrl}
+              unoptimized
+              width={320}
+            />
+          </div>
+        ) : null}
 
         <ActionForm
           action={updateProduct}

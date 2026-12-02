@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  images: {
+    remotePatterns: [{ hostname: '**.vtexassets.com', protocol: 'https' }],
+  },
   experimental: {
     agentFeedback: true,
   },

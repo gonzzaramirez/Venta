@@ -9,6 +9,7 @@ import {
   type ProductDialogRow,
 } from '@/components/catalog/product-dialogs';
 import { appTableFeatures, DataTable } from '@/components/data-table/data-table';
+import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StockCell } from '@/components/ui/data';
@@ -33,16 +34,32 @@ function buildColumns(categories: CatalogCategory[]) {
     helper.accessor('name', {
       header: 'Producto',
       cell: (info) => (
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <p className="truncate font-medium text-ink">{info.getValue()}</p>
-            {info.row.original.quickSale ? (
-              <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" />
-            ) : null}
+        <div className="flex min-w-0 items-center gap-3">
+          {info.row.original.imageUrl ? (
+            <Image
+              alt={info.getValue()}
+              className="size-9 shrink-0 rounded-md object-cover"
+              height={36}
+              src={info.row.original.imageUrl}
+              unoptimized
+              width={36}
+            />
+          ) : (
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
+              {info.getValue().charAt(0).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="truncate font-medium text-ink">{info.getValue()}</p>
+              {info.row.original.quickSale ? (
+                <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" />
+              ) : null}
+            </div>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              {info.row.original.barcode ?? 'Sin código'} · {unitLabel[info.row.original.unit] ?? 'Unidad'}
+            </p>
           </div>
-          <p className="font-mono text-[11px] text-muted-foreground">
-            {info.row.original.barcode ?? 'Sin código'} · {unitLabel[info.row.original.unit] ?? 'Unidad'}
-          </p>
         </div>
       ),
     }),

@@ -32,6 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         name: products.name,
         barcode: products.barcode,
         salePriceCents: products.salePriceCents,
+        imageUrl: products.imageUrl,
         stockQuantity: products.stockQuantity,
         minStockQuantity: products.minStockQuantity,
         trackStock: products.trackStock,

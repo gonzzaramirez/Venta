@@ -44,6 +44,8 @@ S20. "/fix-layout-shift usala tambien"
 
 S21. "dale resultados o busquedas, necesito crear una bd con datos reales y fotos"
 
+S22. "En la tabla de productos no veo la imagen.ni tampoco en vender no se ve la imagen La idea es que toda la parte donde haya productos aparezca la imagen como ayuda visual, además del título, así que tienes que modificar toda la DOXY de eso."
+
 ## Tasks:
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -108,6 +110,11 @@ S21. "dale resultados o busquedas, necesito crear una bd con datos reales y foto
 - T62 — [S21] Ejecutar importación y verificar datos reales con imagen. Route: inline. Risk: none. Status: done.
 - T63 — [S21] Agregar script npm import:supermarket y variables de entorno. Route: inline. Risk: none. Status: done.
 - T64 — [S21] Verificación final: tsc, lint, tests y build. Route: inline. Risk: none. Status: done (detalle en L39).
+- T65 — [S22] Configurar next/image para imágenes remotas de supermercados. Route: inline. Risk: none. Status: done.
+- T66 — [S22] Mostrar imágenes en tabla de productos, POS y dialogs. Route: inline. Risk: none. Status: done.
+- T67 — [S22] Mostrar imágenes en reportes y actividad. Route: inline. Risk: none. Status: done.
+- T68 — [S22] Fallback visual cuando no hay imagen. Route: inline. Risk: none. Status: done.
+- T69 — [S22] Verificación final. Route: inline. Risk: none. Status: done (detalle en L42).
 - T59 — [S20] Auditoría y corrección de layout shift: scrollbar-gutter estable y números tabulares. Route: inline. Risk: none. Status: done.
 - T60 — [S20] Verificación final: tsc, lint y build. Route: inline. Risk: none. Status: done.
 
@@ -190,3 +197,9 @@ L37: 2026-12-02 — S19 implementado. `scripts/import-supermarket.ts` consulta J
 L38: 2026-12-02 — S20 aplicado. Se agregó `scrollbar-gutter: stable` en `html` para evitar saltos por aparición/desaparición de scrollbar, y `tabular-nums` en `RollingNumber` para que las cifras no cambien el ancho al animarse. También se ignoró `.agents/**` en ESLint para no contaminar el lint con archivos del skill. No hay imágenes sin dimensiones renderizadas en la UI actual (los catálogos no muestran imágenes todavía), por lo que no hay shifts por imágenes. Verificación: tsc 0, lint 0 errores, build 0.
 
 L39: 2026-12-02 — S21 implementado. Se amplió `scripts/import-supermarket.ts` a 56 términos de kiosco, 3 páginas por término, límite 500 y retry con backoff. Variables configurables por CLI (`--stores`, `--queries`, `--max`, `--pages`, `--tenant`, `--delay`) y `VTEX_SHA256_HASH` en `.env.example`. Ejecutado: 500 productos únicos importados; La tablita 563 total (523 con imagen), Kiosco La Esquina 569 total (523 con imagen). Re-ejecución: 0 agregados. Verificación: tsc 0, lint 0, tests 10/10, build 0.
+
+L40 (verbatim): "En la tabla de productos no veo la imagen.ni tampoco en vender no se ve la imagen La idea es que toda la parte donde haya productos aparezca la imagen como ayuda visual, además del título, así que tienes que modificar toda la DOXY de eso."
+
+L41: 2026-12-02 — S22 implementado. Se configuró `next/image` con remotePatterns para `*.vtexassets.com` y se agregaron thumbnails en tabla de productos, tiles del POS, dialogs de edición/stock, top productos en reportes y movimientos de stock en actividad. Los productos sin imagen muestran una inicial. Verificación: tsc 0, lint 0, build 0, smoke visual con imágenes cargando.
+
+L42: 2026-12-02 — Verificación final de imágenes: 25 thumbnails en productos, 34 en QuickSale, 0 en reportes/actividad porque los movimientos y ventas visibles corresponden a productos seed sin imagen; los productos importados sí tienen imagen y se verán en reportes/actividad cuando se vendan o ajusten.

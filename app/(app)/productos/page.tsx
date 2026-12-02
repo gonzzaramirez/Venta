@@ -172,6 +172,7 @@ export default async function ProductsPage() {
               id: item.id,
               name: item.name,
               barcode: item.barcode,
+              imageUrl: item.imageUrl,
               unit: item.unit,
               categoryId: item.categoryId,
               categoryName: item.categoryId

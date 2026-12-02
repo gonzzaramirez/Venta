@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
+import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { BarRows, MethodChip, methodColor } from '@/components/ui/data';
@@ -119,14 +120,16 @@ export default async function ReportsPage({
     tx
       .select({
         name: saleItems.nameSnapshot,
+        imageUrl: products.imageUrl,
         units: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::float`,
         totalCents: sql<number>`coalesce(sum(${saleItems.subtotalCents}), 0)::int`,
       })
       .from(saleItems)
       .innerJoin(sales, sql`${saleItems.saleId} = ${sales.id}`)
+      .leftJoin(products, sql`${saleItems.productId} = ${products.id}`)
       .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
-      .groupBy(saleItems.nameSnapshot)
-      .orderBy(sql`3 desc`)
+      .groupBy(saleItems.nameSnapshot, products.imageUrl)
+      .orderBy(sql`4 desc`)
       .limit(8),
   );
 
@@ -299,8 +302,22 @@ export default async function ReportsPage({
             ) : (
               <ol className="space-y-2">
                 {topProducts.map((row, index) => (
-                  <li className="flex items-baseline gap-2.5" key={row.name}>
+                  <li className="flex items-center gap-2.5" key={row.name}>
                     <span className="nums w-4 shrink-0 text-[11px] text-muted-foreground">{index + 1}</span>
+                    {row.imageUrl ? (
+                      <Image
+                        alt={row.name}
+                        className="size-7 shrink-0 rounded-md object-cover"
+                        height={28}
+                        src={row.imageUrl}
+                        unoptimized
+                        width={28}
+                      />
+                    ) : (
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-semibold text-muted-foreground">
+                        {row.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground">{row.name}</span>
                     <span className="nums shrink-0 text-[11px] text-muted-foreground">
                       {formatNumber(row.units)} u.
