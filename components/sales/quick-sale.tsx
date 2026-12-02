@@ -339,23 +339,28 @@ export function QuickSale({
                   onClick={() => add(product)}
                   type="button"
                 >
-                  {product.imageUrl ? (
-                    <Image
-                      alt={product.name}
-                      className="h-20 w-full rounded-lg object-cover"
-                      height={80}
-                      src={product.imageUrl}
-                      unoptimized
-                      width={160}
-                    />
-                  ) : (
-                    <span className="flex h-20 w-full items-center justify-center rounded-lg bg-muted text-2xl font-semibold text-muted-foreground">
-                      {product.name.charAt(0).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="line-clamp-2 text-[13px] leading-snug font-medium text-ink">
-                      {product.name}
+                  <span className="flex items-center gap-3">
+                    {product.imageUrl ? (
+                      <Image
+                        alt={product.name}
+                        className="size-14 shrink-0 rounded-md object-cover"
+                        height={56}
+                        src={product.imageUrl}
+                        unoptimized
+                        width={56}
+                      />
+                    ) : (
+                      <span className="flex size-14 shrink-0 items-center justify-center rounded-md bg-muted text-base font-semibold text-muted-foreground">
+                        {product.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 text-[13px] leading-snug font-medium text-ink">
+                        {product.name}
+                      </span>
+                      <span className="mt-1 block font-mono text-[14px] font-semibold text-ink">
+                        {formatUnitPrice(product.salePriceCents, product.unit)}
+                      </span>
                     </span>
                     {!searching && index < 9 ? (
                       <span className="nums flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[10.5px] font-semibold text-muted-foreground">
@@ -363,24 +368,10 @@ export function QuickSale({
                       </span>
                     ) : null}
                   </span>
-                  <span className="flex items-end justify-between gap-2">
-                    <span className="nums text-[14px] font-semibold text-ink">
-                      {formatUnitPrice(product.salePriceCents, product.unit)}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-[10.5px]',
-                        low ? 'text-warn' : 'text-muted-foreground',
-                      )}
-                    >
-                      {!product.trackStock
-                        ? 'Sin control'
-                        : canSell
-                          ? isWeightUnit(product.unit)
-                            ? `${formatQuantity(stock, product.unit)}`
-                            : `${formatNumber(stock)} en stock`
-                          : 'Sin stock'}
-                    </span>
+                  <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                    {canSell
+                      ? `${formatNumber(Number(product.stockQuantity))} en stock`
+                      : 'Sin stock'}
                   </span>
                 </button>
               );

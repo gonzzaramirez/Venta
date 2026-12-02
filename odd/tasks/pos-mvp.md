@@ -203,3 +203,5 @@ L40 (verbatim): "En la tabla de productos no veo la imagen.ni tampoco en vender 
 L41: 2026-12-02 — S22 implementado. Se configuró `next/image` con remotePatterns para `*.vtexassets.com` y se agregaron thumbnails en tabla de productos, tiles del POS, dialogs de edición/stock, top productos en reportes y movimientos de stock en actividad. Los productos sin imagen muestran una inicial. Verificación: tsc 0, lint 0, build 0, smoke visual con imágenes cargando.
 
 L42: 2026-12-02 — Verificación final de imágenes: 25 thumbnails en productos, 34 en QuickSale, 0 en reportes/actividad porque los movimientos y ventas visibles corresponden a productos seed sin imagen; los productos importados sí tienen imagen y se verán en reportes/actividad cuando se vendan o ajusten.
+
+L43: 2026-12-02 — Corrección de imágenes en POS: el tile usaba h-20 w-full y cortaba las fotos. Ahora usa thumbnail cuadrado de 56px, nombre con line-clamp-2, precio y stock en una sola línea. Verificación: tsc 0, lint 0, build 0.
