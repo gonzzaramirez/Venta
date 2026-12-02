@@ -11,15 +11,38 @@ const STORES = [
 
 const QUERIES = [
   'coca cola',
+  'pepsi',
+  'sprite',
+  'fanta',
   'agua mineral',
+  'agua con gas',
+  'jugo',
+  'cerveza',
+  'vino',
+  'fernet',
   'galletitas',
   'alfajor',
   'chocolate',
+  'caramelos',
+  'chicles',
   'papas fritas',
+  'palitos',
+  'mani',
+  'helado',
+  'yogur',
   'yerba mate',
-  'azucar',
   'cafe',
+  'te',
+  'mate cocido',
   'leche',
+  'queso',
+  'jamon',
+  'pan lactal',
+  'azucar',
+  'harina',
+  'fideos',
+  'arroz',
+  'aceite',
   'detergente',
   'lavandina',
   'jabon',
@@ -27,6 +50,10 @@ const QUERIES = [
   'servilletas',
   'pilas',
   'encendedor',
+  'desodorante',
+  'pasta dental',
+  'shampoo',
+  'repelente',
 ];
 
 type ImportedProduct = {
@@ -108,8 +135,8 @@ async function fetchStore(store: { name: string; baseUrl: string }, query: strin
     if (!barcode || !product.productName || price <= 0) continue;
 
     let productDataJson = '{}';
-    const config = product.specificationGroups?.find((group: any) => group.name === 'Configuraciones');
-    const spec = config?.specifications?.find((item: any) => item.name === 'ProductData');
+    const config = product.specificationGroups?.find((group: { name?: string }) => group.name === 'Configuraciones');
+    const spec = config?.specifications?.find((item: { name?: string; values?: string[] }) => item.name === 'ProductData');
     if (spec?.values?.[0]) productDataJson = spec.values[0];
 
     result.push({
@@ -131,7 +158,7 @@ async function main() {
 
   for (const store of STORES) {
     for (const query of QUERIES) {
-      for (let page = 0; page < 2 && collected.size < 220; page++) {
+      for (let page = 0; page < 3 && collected.size < 500; page++) {
         try {
           const items = await fetchStore(store, query, page * 20, page * 20 + 19);
           for (const item of items) {

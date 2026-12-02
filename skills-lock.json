@@ -1,54 +1,61 @@
 {
-  "version": 2,
   "skills": {
     "animate-ui": {
-      "source": "imskyleen/animate-ui",
       "commit": "a8782891b34d92d9fdfbbecfb5f3ae735d84644b",
-      "sourceType": "github",
+      "computedHash": "710bd3633fad70b19a4071744d6f677354ffdc28e44f1a1b633f5dcb8447608e",
       "skillPath": "skills/animate-ui/SKILL.md",
-      "computedHash": "710bd3633fad70b19a4071744d6f677354ffdc28e44f1a1b633f5dcb8447608e"
+      "source": "imskyleen/animate-ui",
+      "sourceType": "github"
     },
     "cult-ui": {
-      "source": "Tekkiiiii/the-agency",
       "commit": "36b8ed35080d8707bd17a21ad7dc45c66ef3d962",
-      "sourceType": "github",
+      "computedHash": "02a815967307301424820a66db0bb6a3663a15776db12c3708082422f2c37073",
       "skillPath": "skills/cult-ui/SKILL.md",
-      "computedHash": "02a815967307301424820a66db0bb6a3663a15776db12c3708082422f2c37073"
+      "source": "Tekkiiiii/the-agency",
+      "sourceType": "github"
     },
     "drizzle-orm-patterns": {
-      "source": "giuseppe-trisciuoglio/developer-kit",
       "commit": "fe73fb33a09ee6562eeec7415a3f9a3bcf795177",
-      "sourceType": "github",
+      "computedHash": "a5eaf7e1ff588b6f03c7fc71fb2850c0bf36fb66949ad41fd012ae1bc70e6c84",
       "skillPath": "plugins/developer-kit-typescript/skills/drizzle-orm-patterns/SKILL.md",
-      "computedHash": "a5eaf7e1ff588b6f03c7fc71fb2850c0bf36fb66949ad41fd012ae1bc70e6c84"
+      "source": "giuseppe-trisciuoglio/developer-kit",
+      "sourceType": "github"
+    },
+    "fix-layout-shift": {
+      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "computedHash": "793dcba8da9e496154aafad4619f16bb1aeedf563e8c0491de1574f97ca8e3ea",
+      "skillPath": "skills/fix-layout-shift/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "frontend-design": {
-      "source": "anthropics/skills",
       "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
-      "sourceType": "github",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c"
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "ios-design": {
-      "source": "uizze.sh",
-      "sourceUrl": "https://uizze.sh/",
-      "sourceType": "well-known",
       "computedHash": "bf6f8ac938352d92b8a1150f069c7c0a8ae4d9e18feccacc81862e2e7c72ebdb",
+      "source": "uizze.sh",
+      "sourceType": "well-known",
+      "sourceUrl": "https://uizze.sh/",
       "wellKnownDigest": "sha256:ae3d720aa60c1655c3dae48bc07c448527e367ab24ed829020ba0a5f6268b691"
     },
     "ui-taste": {
-      "source": "uizze.sh",
-      "sourceUrl": "https://uizze.sh/",
-      "sourceType": "well-known",
       "computedHash": "85da37a788dc4b5b63411e5681403d930b1077604a20497739fa05c8d21f01fc",
+      "source": "uizze.sh",
+      "sourceType": "well-known",
+      "sourceUrl": "https://uizze.sh/",
       "wellKnownDigest": "sha256:f26d607ceb3f3a6fa8c98f8dbcb2b1aeb0392de1953e826bb8893d9e49983bf9"
     },
     "vercel-react-best-practices": {
-      "source": "vercel-labs/agent-skills",
       "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
-      "sourceType": "github",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299"
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

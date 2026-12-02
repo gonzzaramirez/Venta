@@ -38,5 +38,5 @@ export function RollingNumber({
     return () => unsubscribe()
   }, [spring, value, onAnimationStart, onAnimationComplete])
 
-  return <motion.span>{display}</motion.span>
+  return <motion.span className="tabular-nums">{display}</motion.span>
 }

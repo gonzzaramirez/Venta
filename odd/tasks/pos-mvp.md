@@ -40,6 +40,8 @@ S18. "No me gustó nada el tema de los colores. Elimina eso, elimina la parte de
 
 S19. "C:\\Users\\Gonza\\Desktop\\ratoneando-go> Mira este repositorio que tiene algo muy bueno, que es que escrapea diferentes supermercados para obtener los productos, nombre e imagen. Me gustaría hacer lo mismo, así yo tengo una especie de base de datos local donde tenga todos los productos. Así le puedo brindar ya al consumidor final de la aplicación un gran stock o una gran base de datos de productos argentinos. Entonces únicamente él se busca, se encarga de encontrar esos productos y no tiene que crear un producto de cero. Fíjate qué podemos hacer con eso."
 
+S20. "/fix-layout-shift usala tambien"
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -100,6 +102,8 @@ S19. "C:\\Users\\Gonza\\Desktop\\ratoneando-go> Mira este repositorio que tiene 
 - T56 — [S19] Script importador idempotente por código de barras, con categorías y precios. Route: inline. Risk: none. Status: done.
 - T57 — [S19] Ejecutar importación (~200 productos) y verificar. Route: inline. Risk: none. Status: done.
 - T58 — [S19] Verificación final. Route: inline. Risk: none. Status: done (detalle en L37).
+- T59 — [S20] Auditoría y corrección de layout shift: scrollbar-gutter estable y números tabulares. Route: inline. Risk: none. Status: done.
+- T60 — [S20] Verificación final: tsc, lint y build. Route: inline. Risk: none. Status: done.
 
 ## Log
 
@@ -176,3 +180,5 @@ L35: 2026-12-01 — S18 implementado. Eliminados `components/theme`, `lib/theme-
 L36: 2026-12-02 — S19 investigado. ratoneando-go es una API Go que scrapea Jumbo, Disco, Vea, Carrefour, Coto, etc. vía VTEX. Requiere Redis y un VTEX SHA256 hash vigente. Se extrajo el hash activo de Jumbo desde el navegador: `a96c5ed03ef513568c34b63a4bf8da055ea6296293ee02eadb56e2e895eaffbc`. Jumbo, Disco y Vea responden con `productSearchV3`; Carrefour devuelve 0 y Coto HTML. Se crea un importador Node directo a VTEX para no depender de Go/Redis.
 
 L37: 2026-12-02 — S19 implementado. `scripts/import-supermarket.ts` consulta Jumbo, Disco y Vea con el hash VTEX activo, normaliza nombre, código de barras, precio, imagen y categoría, y upsertea por tenant. Ejecutado: 200 productos importados en demo y La tablita; idempotente (0 agregados en segunda corrida). El POS busca por nombre/código y escanea códigos de barras; el catálogo ya no parte de cero. Pendiente: extraer hashes VTEX específicos para Carrefour/Coto si se quiere ampliar fuentes.
+
+L38: 2026-12-02 — S20 aplicado. Se agregó `scrollbar-gutter: stable` en `html` para evitar saltos por aparición/desaparición de scrollbar, y `tabular-nums` en `RollingNumber` para que las cifras no cambien el ancho al animarse. También se ignoró `.agents/**` en ESLint para no contaminar el lint con archivos del skill. No hay imágenes sin dimensiones renderizadas en la UI actual (los catálogos no muestran imágenes todavía), por lo que no hay shifts por imágenes. Verificación: tsc 0, lint 0 errores, build 0.
