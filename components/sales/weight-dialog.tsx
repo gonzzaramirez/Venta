@@ -110,9 +110,9 @@ export function WeightDialog({
             {chips.map((chip) => (
               <button
                 className={cn(
-                  'rounded-lg border border-line bg-surface py-1.5 text-[11.5px] font-medium text-foreground transition-colors hover:border-forest-ink hover:bg-linen-mist/60',
+                  'rounded-lg border border-line bg-surface py-1.5 text-[11.5px] font-medium text-foreground transition-colors hover:border-forest-ink hover:bg-surface-soft/60',
                   value.replace(',', '.') === chip.value.replace(',', '.') &&
-                    'border-forest-ink bg-linen-mist text-forest-ink',
+                    'border-forest-ink bg-surface-soft text-forest-ink',
                 )}
                 key={chip.value}
                 onClick={() => setValue(chip.value)}

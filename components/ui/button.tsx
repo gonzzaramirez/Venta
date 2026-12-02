@@ -10,7 +10,7 @@ const buttonVariants = cva(
         default:
           "bg-primary text-primary-foreground shadow-[inset_0_0_0_1px_rgba(16,36,10,0.14)] hover:bg-[#93e05f]",
         outline:
-          "border-line-strong bg-card text-ink hover:border-forest-ink hover:bg-linen-mist/60 aria-expanded:bg-linen-mist aria-expanded:text-forest-ink dark:border-lime-voltage/40 dark:bg-transparent dark:text-lime-voltage dark:hover:bg-spruce",
+          "border-line-strong bg-card text-ink hover:border-forest-ink hover:bg-surface-soft/60 aria-expanded:bg-surface-soft aria-expanded:text-forest-ink dark:border-lime-voltage/40 dark:bg-transparent dark:text-lime-voltage dark:hover:bg-spruce",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/70",
         ghost:
           "text-foreground hover:bg-muted hover:text-ink aria-expanded:bg-muted aria-expanded:text-ink dark:hover:bg-muted/60",
