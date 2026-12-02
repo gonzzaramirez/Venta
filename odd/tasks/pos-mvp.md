@@ -42,7 +42,9 @@ S19. "C:\\Users\\Gonza\\Desktop\\ratoneando-go> Mira este repositorio que tiene 
 
 S20. "/fix-layout-shift usala tambien"
 
-## Tasks
+S21. "dale resultados o busquedas, necesito crear una bd con datos reales y fotos"
+
+## Tasks:
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
 - T2 — [S2,S6] Login con Google: upsert de usuario por `google_sub`, resolución de rol (sin membership = dueño) y aceptación de invitaciones por email. Route: inline. Risk: item 2 (auth/permisos). Status: done (commits `cfc9d74`, `346c25d`; verifier independently passed after fix; native review declined by user for this candidate).
@@ -102,6 +104,10 @@ S20. "/fix-layout-shift usala tambien"
 - T56 — [S19] Script importador idempotente por código de barras, con categorías y precios. Route: inline. Risk: none. Status: done.
 - T57 — [S19] Ejecutar importación (~200 productos) y verificar. Route: inline. Risk: none. Status: done.
 - T58 — [S19] Verificación final. Route: inline. Risk: none. Status: done (detalle en L37).
+- T61 — [S21] Ampliar importador a ~500 productos con más términos y páginas. Route: inline. Risk: none. Status: done.
+- T62 — [S21] Ejecutar importación y verificar datos reales con imagen. Route: inline. Risk: none. Status: done.
+- T63 — [S21] Agregar script npm import:supermarket y variables de entorno. Route: inline. Risk: none. Status: done.
+- T64 — [S21] Verificación final: tsc, lint, tests y build. Route: inline. Risk: none. Status: done (detalle en L39).
 - T59 — [S20] Auditoría y corrección de layout shift: scrollbar-gutter estable y números tabulares. Route: inline. Risk: none. Status: done.
 - T60 — [S20] Verificación final: tsc, lint y build. Route: inline. Risk: none. Status: done.
 
@@ -182,3 +188,5 @@ L36: 2026-12-02 — S19 investigado. ratoneando-go es una API Go que scrapea Jum
 L37: 2026-12-02 — S19 implementado. `scripts/import-supermarket.ts` consulta Jumbo, Disco y Vea con el hash VTEX activo, normaliza nombre, código de barras, precio, imagen y categoría, y upsertea por tenant. Ejecutado: 200 productos importados en demo y La tablita; idempotente (0 agregados en segunda corrida). El POS busca por nombre/código y escanea códigos de barras; el catálogo ya no parte de cero. Pendiente: extraer hashes VTEX específicos para Carrefour/Coto si se quiere ampliar fuentes.
 
 L38: 2026-12-02 — S20 aplicado. Se agregó `scrollbar-gutter: stable` en `html` para evitar saltos por aparición/desaparición de scrollbar, y `tabular-nums` en `RollingNumber` para que las cifras no cambien el ancho al animarse. También se ignoró `.agents/**` en ESLint para no contaminar el lint con archivos del skill. No hay imágenes sin dimensiones renderizadas en la UI actual (los catálogos no muestran imágenes todavía), por lo que no hay shifts por imágenes. Verificación: tsc 0, lint 0 errores, build 0.
+
+L39: 2026-12-02 — S21 implementado. Se amplió `scripts/import-supermarket.ts` a 56 términos de kiosco, 3 páginas por término, límite 500 y retry con backoff. Variables configurables por CLI (`--stores`, `--queries`, `--max`, `--pages`, `--tenant`, `--delay`) y `VTEX_SHA256_HASH` en `.env.example`. Ejecutado: 500 productos únicos importados; La tablita 563 total (523 con imagen), Kiosco La Esquina 569 total (523 con imagen). Re-ejecución: 0 agregados. Verificación: tsc 0, lint 0, tests 10/10, build 0.

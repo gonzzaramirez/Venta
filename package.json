@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "import:supermarket": "tsx scripts/import-supermarket.ts",
     "test": "tsx --test test/**/*.test.ts"
   },
   "dependencies": {
