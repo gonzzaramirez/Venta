@@ -46,6 +46,8 @@ S21. "dale resultados o busquedas, necesito crear una bd con datos reales y foto
 
 S22. "En la tabla de productos no veo la imagen.ni tampoco en vender no se ve la imagen La idea es que toda la parte donde haya productos aparezca la imagen como ayuda visual, además del título, así que tienes que modificar toda la DOXY de eso."
 
+S23. "Fíjate que también están para pesar los productos de bebidas, que están por litro. Eso no, eso no se tiene que pesar, eso viene al precio de fault y listo. Lo único que se pesa son las verduras y frutas. Y también en el caso de que haya panadería, por ejemplo, pero las bebidas y cosas de supermercado no se pesan."
+
 ## Tasks:
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -115,6 +117,9 @@ S22. "En la tabla de productos no veo la imagen.ni tampoco en vender no se ve la
 - T67 — [S22] Mostrar imágenes en reportes y actividad. Route: inline. Risk: none. Status: done.
 - T68 — [S22] Fallback visual cuando no hay imagen. Route: inline. Risk: none. Status: done.
 - T69 — [S22] Verificación final. Route: inline. Risk: none. Status: done (detalle en L42).
+- T70 — [S23] Corregir unitFrom: solo kg/gram para productos vendidos por peso. Route: inline. Risk: none. Status: done.
+- T71 — [S23] Normalizar unidades existentes en la DB. Route: inline. Risk: none. Status: done.
+- T72 — [S23] Verificación final. Route: inline. Risk: none. Status: done (detalle en L45).
 - T59 — [S20] Auditoría y corrección de layout shift: scrollbar-gutter estable y números tabulares. Route: inline. Risk: none. Status: done.
 - T60 — [S20] Verificación final: tsc, lint y build. Route: inline. Risk: none. Status: done.
 
@@ -204,4 +209,8 @@ L41: 2026-12-02 — S22 implementado. Se configuró `next/image` con remotePatte
 
 L42: 2026-12-02 — Verificación final de imágenes: 25 thumbnails en productos, 34 en QuickSale, 0 en reportes/actividad porque los movimientos y ventas visibles corresponden a productos seed sin imagen; los productos importados sí tienen imagen y se verán en reportes/actividad cuando se vendan o ajusten.
 
-L43: 2026-12-02 — Corrección de imágenes en POS: el tile usaba h-20 w-full y cortaba las fotos. Ahora usa thumbnail cuadrado de 56px, nombre con line-clamp-2, precio y stock en una sola línea. Verificación: tsc 0, lint 0, build 0.
+L43: 2026-12-02 - Corrección de imágenes en POS: el tile usaba h-20 w-full y cortaba las fotos. Ahora usa thumbnail cuadrado de 56px, nombre con line-clamp-2, precio y stock en una sola línea. Verificación: tsc 0, lint 0, build 0.
+
+L44: 2026-12-02 — S23 implementado. `unitFrom` ya no convierte ml/l a liter; solo devuelve kg/gram cuando VTEX declara venta por peso (`measurement_unit` o `soldBy` en kg/grs). El resto queda `unit`, por lo que bebidas y productos de supermercado se venden por unidad. Se normalizan las unidades existentes en DB a `unit` para los tenants demo y La tablita. Verificación: tsc 0, lint 0, tests 10/10, build 0.
+
+L45: 2026-12-02 — Revisión de unidades: VTEX marcaba galletitas y papas fritas como vendidas por peso, lo que era incorrecto. Se normalizaron las 4 unidades kg restantes a `unit`; ahora 1132 productos de demo/La tablita quedan por unidad. El importador sigue permitiendo kg/gram solo para productos realmente vendidos por peso. Verificación: tsc 0, lint 0, tests 10/10, build 0.

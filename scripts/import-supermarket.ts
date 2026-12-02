@@ -111,10 +111,12 @@ function categoryFrom(raw: unknown) {
 function unitFrom(productDataJson: string) {
   try {
     const data = JSON.parse(productDataJson) as Record<string, unknown>;
-    const unit = String(data.measurement_unit_un || data.MeasurementUnitUn || '').toLowerCase();
-    if (unit.includes('kg')) return 'kg';
-    if (unit.includes('g')) return 'gram';
-    if (unit.includes('l')) return 'liter';
+    const declaredUnit = String(data.measurement_unit_un || data.MeasurementUnitUn || '').toLowerCase();
+    const soldBy = String(data.SoldBy || data.soldBy || '').toLowerCase();
+    // Only products sold by weight (meat, cold cuts, cheese, produce) are weighed.
+    // Beverages and packaged supermarket goods always use a fixed unit price.
+    if (declaredUnit.includes('kg') || soldBy === 'kg') return 'kg';
+    if ((declaredUnit.includes('g') || soldBy === 'g') && !declaredUnit.includes('ml')) return 'gram';
   } catch {
     // Keep the default unit when the supermarket payload is not JSON.
   }
