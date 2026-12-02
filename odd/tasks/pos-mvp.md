@@ -38,6 +38,8 @@ S17. "Al realizar la venta que salga un toast. instale la libreria de este toast
 
 S18. "No me gustó nada el tema de los colores. Elimina eso, elimina la parte de clientes. Dije que yo no quiero clientes. Y también falta como la vista de todo la analítica de quién creó, quién vendió a qué hora, quién cargó productos a qué hora, el stock automático que se vaya con cada venta y mejorar toda la parte de reportes. Métodos de pago, producto más vendido, horas pico de venta, categorías más vendidas, todo eso falta."
 
+S19. "C:\\Users\\Gonza\\Desktop\\ratoneando-go> Mira este repositorio que tiene algo muy bueno, que es que escrapea diferentes supermercados para obtener los productos, nombre e imagen. Me gustaría hacer lo mismo, así yo tengo una especie de base de datos local donde tenga todos los productos. Así le puedo brindar ya al consumidor final de la aplicación un gran stock o una gran base de datos de productos argentinos. Entonces únicamente él se busca, se encarga de encontrar esos productos y no tiene que crear un producto de cero. Fíjate qué podemos hacer con eso."
+
 ## Tasks
 
 - T1 — [S1,S4,S9] Schema + migración aplicada en Postgres local y verificación estructural. Route: inline. Risk: none. Status: done (commit `3cbdbf7`).
@@ -94,6 +96,10 @@ S18. "No me gustó nada el tema de los colores. Elimina eso, elimina la parte de
 - T52 — [S18] Mejorar Reportes: pagos, horas pico, cajeros, categorías y top productos. Route: delegated direct (1 writer). Risk: none. Status: done.
 - T53 — [S18] Exponer stock automático por venta en actividad/movimientos. Route: delegated direct (1 writer). Risk: none. Status: done.
 - T54 — [S18] Verificación final. Route: inline. Risk: none. Status: done (detalle en L35).
+- T55 — [S19] Integrar datos de supermercados argentinos (Jumbo, Disco, Vea) como catálogo local. Route: inline. Risk: none. Status: done.
+- T56 — [S19] Script importador idempotente por código de barras, con categorías y precios. Route: inline. Risk: none. Status: done.
+- T57 — [S19] Ejecutar importación (~200 productos) y verificar. Route: inline. Risk: none. Status: done.
+- T58 — [S19] Verificación final. Route: inline. Risk: none. Status: done (detalle en L37).
 
 ## Log
 
@@ -166,3 +172,7 @@ L33 (verbatim): "No me gustó nada el tema de los colores. Elimina eso, elimina 
 L34: 2026-12-01 — S18 aprobado. Se elimina el sistema de temas y toda la feature de clientes. Se agrega `/actividad` con auditoría unificada (quién vendió/creó/ajustó y cuándo), movimientos de stock por venta y una mejora integral de Reportes: ventas por método de pago, horas pico, ventas por cajero, categorías y productos más vendidos.
 
 L35: 2026-12-01 — S18 implementado. Eliminados `components/theme`, `lib/theme-presets.ts`, `ThemeScript`, `ThemeSwitcher` y el botón de temas. Eliminada la feature de Clientes: página, action, tabla, navegación, atajos y command palette (la tabla DB queda sin superficie para no destruir datos). Nueva `/actividad` con KPIs y tres tablas: ventas auditadas (usuario, hora, total, pago), productos/categorías auditados (acción, detalle, usuario, hora) y movimientos de stock (delta, saldo, motivo, venta, usuario), que muestra el descuento automático de stock. Reportes suma métodos de pago, horas pico con barras, ventas por cajero, categorías y top productos. Verificación: tsc 0, lint 0 errores (7 warnings), tests 10/10, build 0 (13 rutas sin /clientes), smoke en /actividad y /reportes con 0 errores de consola.
+
+L36: 2026-12-02 — S19 investigado. ratoneando-go es una API Go que scrapea Jumbo, Disco, Vea, Carrefour, Coto, etc. vía VTEX. Requiere Redis y un VTEX SHA256 hash vigente. Se extrajo el hash activo de Jumbo desde el navegador: `a96c5ed03ef513568c34b63a4bf8da055ea6296293ee02eadb56e2e895eaffbc`. Jumbo, Disco y Vea responden con `productSearchV3`; Carrefour devuelve 0 y Coto HTML. Se crea un importador Node directo a VTEX para no depender de Go/Redis.
+
+L37: 2026-12-02 — S19 implementado. `scripts/import-supermarket.ts` consulta Jumbo, Disco y Vea con el hash VTEX activo, normaliza nombre, código de barras, precio, imagen y categoría, y upsertea por tenant. Ejecutado: 200 productos importados en demo y La tablita; idempotente (0 agregados en segunda corrida). El POS busca por nombre/código y escanea códigos de barras; el catálogo ya no parte de cero. Pendiente: extraer hashes VTEX específicos para Carrefour/Coto si se quiere ampliar fuentes.
