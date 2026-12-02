@@ -5,6 +5,7 @@ const appShortcuts = [
   { keys: ['?'], label: 'Ver todos los atajos' },
   { keys: ['V'], label: 'Nueva venta (modal)' },
   { keys: ['P'], label: 'Productos' },
+  { keys: ['C'], label: 'Centro de Precios' },
   { keys: ['A'], label: 'Caja' },
   { keys: ['T'], label: 'Actividad' },
   { keys: ['R'], label: 'Reportes' },
@@ -18,6 +19,8 @@ const posShortcuts = [
   { keys: ['Enter'], label: 'Agregar el resultado elegido' },
   { keys: ['↑', '↓'], label: 'Elegir resultado' },
   { keys: ['F1', '–', 'F6'], label: 'Elegir método de pago' },
+  { keys: ['F7'], label: 'Agregar artículo libre' },
+  { keys: ['F8'], label: 'Dividir pago (pago mixto)' },
   { keys: ['F9'], label: 'Cobrar la venta' },
   { keys: ['Esc'], label: 'Limpiar búsqueda o cerrar' },
 ];

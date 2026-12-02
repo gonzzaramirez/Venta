@@ -1,20 +1,20 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { ArrowRight, History, Wallet } from 'lucide-react';
+import { ArrowRight, History, LayoutGrid, Receipt, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { NewSaleButton } from '@/components/sales/new-sale-button';
 import { SaleSuccessToast } from '@/components/sales/sale-success-toast';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { Kbd } from '@/components/ui/kbd';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
 import { cashSessions, sales, users } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 import { formatARS } from '@/lib/format';
+import { tenantDayStartSql } from '@/lib/timezone';
 
 export const instant = false;
 
@@ -24,49 +24,54 @@ export default async function SalesPage({
   searchParams: Promise<{ sold?: string }>;
 }) {
   await connection();
-  const { sold } = await searchParams;
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const [{ sold }, ctx] = await Promise.all([searchParams, requirePageContext('sales:create')]);
   const tenantId = ctx.tenantId;
+  const tz = ctx.timezone;
+  const dayStart = tenantDayStartSql(tz);
 
-  const [today] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
-        ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::int`,
-      })
-      .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now())`),
-  );
-
-  const [openSession] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({ id: cashSessions.id, openedAt: cashSessions.openedAt })
-      .from(cashSessions)
-      .where(sql`${cashSessions.tenantId} = ${tenantId} and ${cashSessions.closedAt} is null`)
-      .orderBy(desc(cashSessions.openedAt))
-      .limit(1),
-  );
-
-  const recent = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        id: sales.id,
-        number: sales.number,
-        totalCents: sales.totalCents,
-        soldAt: sales.soldAt,
-        status: sales.status,
-        cashierName: users.name,
-        cashierEmail: users.email,
-      })
-      .from(sales)
-      .innerJoin(users, eq(sales.userId, users.id))
-      .where(sql`${sales.tenantId} = ${tenantId}`)
-      .orderBy(desc(sales.soldAt))
-      .limit(8),
-  );
+  const [[today], [openSession], recent] = await Promise.all([
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({
+          count: sql<number>`count(*)::int`,
+          totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+          ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::int`,
+        })
+        .from(sales)
+        .where(
+          and(
+            eq(sales.tenantId, tenantId),
+            eq(sales.status, 'completed'),
+            gte(sales.soldAt, dayStart),
+          ),
+        ),
+    ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({ id: cashSessions.id, openedAt: cashSessions.openedAt })
+        .from(cashSessions)
+        .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+        .orderBy(desc(cashSessions.openedAt))
+        .limit(1),
+    ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({
+          id: sales.id,
+          number: sales.number,
+          totalCents: sales.totalCents,
+          soldAt: sales.soldAt,
+          status: sales.status,
+          cashierName: users.name,
+          cashierEmail: users.email,
+        })
+        .from(sales)
+        .innerJoin(users, eq(sales.userId, users.id))
+        .where(eq(sales.tenantId, tenantId))
+        .orderBy(desc(sales.soldAt))
+        .limit(8),
+    ),
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -74,10 +79,22 @@ export default async function SalesPage({
         title="Ventas"
         description="Abrí una venta, escaneá y cobrá. El resumen del día queda acá."
         actions={
-          <Link className={buttonVariants({ size: 'lg', variant: 'outline' })} href="/ventas/historial">
-            <History />
-            Ver historial
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              className={buttonVariants({ size: 'lg', variant: 'outline' })}
+              href="/ventas/kiosco"
+            >
+              <LayoutGrid />
+              Modo Kiosco
+            </Link>
+            <Link
+              className={buttonVariants({ size: 'lg', variant: 'outline' })}
+              href="/ventas/historial"
+            >
+              <History />
+              Ver historial
+            </Link>
+          </div>
         }
       />
 
@@ -127,7 +144,9 @@ export default async function SalesPage({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Vendido hoy</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">{formatARS(today?.totalCents ?? 0)}</CardTitle>
+            <CardTitle className="font-mono text-3xl tabular-nums">
+              {formatARS(today?.totalCents ?? 0)}
+            </CardTitle>
           </CardHeader>
         </Card>
         <Card>
@@ -139,7 +158,9 @@ export default async function SalesPage({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Ticket promedio</CardDescription>
-            <CardTitle className="font-mono text-3xl tabular-nums">{formatARS(today?.ticketCents ?? 0)}</CardTitle>
+            <CardTitle className="font-mono text-3xl tabular-nums">
+              {formatARS(today?.ticketCents ?? 0)}
+            </CardTitle>
           </CardHeader>
         </Card>
       </div>
@@ -153,7 +174,10 @@ export default async function SalesPage({
         ) : (
           <Badge variant="outline">Caja cerrada</Badge>
         )}
-        <Link className="inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4" href="/caja">
+        <Link
+          className="inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4"
+          href="/caja"
+        >
           <Wallet className="size-4" />
           Ir a caja
         </Link>
@@ -165,7 +189,10 @@ export default async function SalesPage({
             <CardTitle>Últimas ventas</CardTitle>
             <CardDescription>Lo último que pasó por el mostrador.</CardDescription>
           </div>
-          <Link className="inline-flex items-center gap-1 text-sm font-medium" href="/ventas/historial">
+          <Link
+            className="inline-flex items-center gap-1 text-sm font-medium"
+            href="/ventas/historial"
+          >
             Ver todo
             <ArrowRight className="size-4" />
           </Link>
@@ -179,33 +206,49 @@ export default async function SalesPage({
                 <TableHead>Cajero</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">Ticket</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {recent.length === 0 ? (
                 <TableRow>
-                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={5}>
+                  <TableCell className="h-24 text-center text-muted-foreground" colSpan={6}>
                     Todavía no hay ventas. Abrí la primera con <span className="font-mono">V</span>.
                   </TableCell>
                 </TableRow>
               ) : (
                 recent.map((sale) => (
                   <TableRow key={sale.id}>
-                    <TableCell className="font-mono font-medium tabular-nums">#{sale.number}</TableCell>
+                    <TableCell className="font-mono font-medium tabular-nums">
+                      #{sale.number}
+                    </TableCell>
                     <TableCell className="font-mono text-muted-foreground tabular-nums">
-                      {sale.soldAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                      {sale.soldAt.toLocaleTimeString('es-AR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        timeZone: tz,
+                      })}
                     </TableCell>
                     <TableCell>
                       <p className="font-medium">{sale.cashierName ?? 'Sin nombre'}</p>
                       <p className="text-xs text-muted-foreground">{sale.cashierEmail}</p>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={sale.status === 'completed' ? 'secondary' : 'outline'}>
+                      <Badge variant={sale.status === 'completed' ? 'secondary' : 'destructive'}>
                         {sale.status === 'completed' ? 'Completada' : 'Anulada'}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       {formatARS(sale.totalCents)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Link
+                        className={buttonVariants({ size: 'xs', variant: 'ghost' })}
+                        href={`/ventas/${sale.id}/ticket`}
+                      >
+                        <Receipt className="size-3.5" />
+                        Ver
+                      </Link>
                     </TableCell>
                   </TableRow>
                 ))

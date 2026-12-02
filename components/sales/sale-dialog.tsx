@@ -23,7 +23,7 @@ export function SaleDialog({
 }) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-h-[92svh] w-[96vw] max-w-[1180px] overflow-y-auto rounded-[28px] p-4 sm:max-w-[1180px] md:p-6">
+      <DialogContent className="max-h-[92svh] w-[96vw] max-w-[1220px] overflow-y-auto rounded-[28px] p-4 sm:max-w-[1220px] md:p-6">
         <DialogHeader>
           <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
             <div className="space-y-1">
@@ -31,15 +31,15 @@ export function SaleDialog({
                 Vender
               </DialogTitle>
               <DialogDescription>
-                Todo en grande: productos, carrito y cobro. Las teclas 1–9 cargan productos.
+                Escaneá o buscá, dividí pagos con F8, agregá artículos libres con F7 y cobrá con F9.
               </DialogDescription>
             </div>
             <Link
               className="inline-flex items-center gap-1 text-sm font-medium text-forest-ink underline underline-offset-4"
-              href="/ventas"
+              href="/ventas/kiosco"
               onClick={() => onOpenChange(false)}
             >
-              Abrir página completa
+              Modo kiosco táctil
               <ArrowUpRight className="size-4" />
             </Link>
           </div>

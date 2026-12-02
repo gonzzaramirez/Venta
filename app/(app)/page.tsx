@@ -1,6 +1,5 @@
-import { desc, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { CheckCircle2, Plus } from 'lucide-react';
 import { DashboardShortcuts } from '@/components/dashboard/dashboard-shortcuts';
@@ -21,74 +20,85 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
 import { cashSessions, products, sales } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 import { formatARS } from '@/lib/format';
+import { tenantDayStartSql, tenantLocalDateSql, tenantTodayKeySql } from '@/lib/timezone';
 
 export const instant = false;
 
 export default async function Home() {
   await connection();
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('sales:view');
   const tenantId = ctx.tenantId;
+  const tz = ctx.timezone;
+  const dayStart = tenantDayStartSql(tz);
+  const localDate = tenantLocalDateSql(sales.soldAt, tz);
+  const todayKeyExpr = tenantTodayKeySql(tz);
 
-  const [today] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
-        day: sql<string>`to_char(now(), 'YYYY-MM-DD')`,
-      })
-      .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now())`),
-  );
-
-  const [lowStock] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(products)
-      .where(
-        sql`${products.tenantId} = ${tenantId} and ${products.active} = true and ${products.stockQuantity} <= ${products.minStockQuantity}`,
-      ),
-  );
-
-  const [openSession] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({ id: cashSessions.id, openedAt: cashSessions.openedAt })
-      .from(cashSessions)
-      .where(sql`${cashSessions.tenantId} = ${tenantId} and ${cashSessions.closedAt} is null`)
-      .orderBy(desc(cashSessions.openedAt))
-      .limit(1),
-  );
-
-  const byDay = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        day: sql<string>`to_char(${sales.soldAt}, 'YYYY-MM-DD')`,
-        totalCents: sql<number>`sum(${sales.totalCents})::int`,
-      })
-      .from(sales)
-      .where(
-        sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now()) - interval '6 days'`,
-      )
-      .groupBy(sql`to_char(${sales.soldAt}, 'YYYY-MM-DD')`),
-  );
-
-  const recentSales = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        id: sales.id,
-        number: sales.number,
-        totalCents: sales.totalCents,
-        soldAt: sales.soldAt,
-        status: sales.status,
-      })
-      .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId}`)
-      .orderBy(desc(sales.soldAt))
-      .limit(6),
-  );
+  const [[today], [lowStock], [openSession], byDay, recentSales] = await Promise.all([
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({
+          count: sql<number>`count(*)::int`,
+          totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+          day: todayKeyExpr,
+        })
+        .from(sales)
+        .where(
+          and(
+            eq(sales.tenantId, tenantId),
+            eq(sales.status, 'completed'),
+            gte(sales.soldAt, dayStart),
+          ),
+        ),
+    ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(products)
+        .where(
+          sql`${products.tenantId} = ${tenantId} and ${products.active} = true and ${products.deletedAt} is null and ${products.stockQuantity} <= ${products.minStockQuantity}`,
+        ),
+    ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({ id: cashSessions.id, openedAt: cashSessions.openedAt })
+        .from(cashSessions)
+        .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+        .orderBy(desc(cashSessions.openedAt))
+        .limit(1),
+    ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({
+          day: localDate,
+          totalCents: sql<number>`sum(${sales.totalCents})::int`,
+        })
+        .from(sales)
+        .where(
+          and(
+            eq(sales.tenantId, tenantId),
+            eq(sales.status, 'completed'),
+            sql`${sales.soldAt} >= ${dayStart} - interval '6 days'`,
+          ),
+        )
+        .groupBy(sql`1`),
+    ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({
+          id: sales.id,
+          number: sales.number,
+          totalCents: sales.totalCents,
+          soldAt: sales.soldAt,
+          status: sales.status,
+        })
+        .from(sales)
+        .where(eq(sales.tenantId, tenantId))
+        .orderBy(desc(sales.soldAt))
+        .limit(6),
+    ),
+  ]);
 
   const totalsByDay = new Map(byDay.map((row) => [row.day, row.totalCents]));
   const todayKey = today?.day ?? new Date().toISOString().slice(0, 10);
@@ -107,6 +117,7 @@ export default async function Home() {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
+    timeZone: tz,
   }).format(new Date());
 
   return (
@@ -140,7 +151,12 @@ export default async function Home() {
           label="Vendido hoy"
           value={todayCents}
         />
-        <MetricCard description="Operaciones registradas" kind="count" label="Ventas hoy" value={todaySales} />
+        <MetricCard
+          description="Operaciones registradas"
+          kind="count"
+          label="Ventas hoy"
+          value={todaySales}
+        />
         <MetricCard
           description="Por venta, hoy"
           kind="money"
@@ -166,7 +182,15 @@ export default async function Home() {
               <AnalyticsLineChart
                 data={chartData}
                 pinnedIndices={[]}
-                dotColors={['#e2f6d5', '#c8f5a2', '#9fe870', '#7bd64e', '#4ea832', '#163300', '#054d28']}
+                dotColors={[
+                  '#e2f6d5',
+                  '#c8f5a2',
+                  '#9fe870',
+                  '#7bd64e',
+                  '#4ea832',
+                  '#163300',
+                  '#054d28',
+                ]}
                 gradientStops={[
                   { offset: '0%', color: '#e2f6d5' },
                   { offset: '50%', color: '#9fe870' },
@@ -188,71 +212,81 @@ export default async function Home() {
         <Card>
           <CardHeader>
             <CardTitle>Atajos</CardTitle>
-            <CardDescription>Tocá una acción o usá su tecla. Vender siempre queda a un golpe.</CardDescription>
+            <CardDescription>
+              Tocá una acción o usá su tecla. Vender siempre queda a un golpe.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <DashboardShortcuts />
+            <DashboardShortcuts role={ctx.role} />
           </CardContent>
         </Card>
       </div>
 
       <BlurFade inView>
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Últimas ventas</CardTitle>
-          <CardDescription>Lo último que pasó por el mostrador.</CardDescription>
-          <CardAction>
-            <Link className={buttonVariants({ size: 'sm', variant: 'ghost' })} href="/ventas/historial">
-              Ver historial
-            </Link>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Venta</TableHead>
-                <TableHead>Hora</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recentSales.length === 0 ? (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Últimas ventas</CardTitle>
+            <CardDescription>Lo último que pasó por el mostrador.</CardDescription>
+            <CardAction>
+              <Link
+                className={buttonVariants({ size: 'sm', variant: 'ghost' })}
+                href="/ventas/historial"
+              >
+                Ver historial
+              </Link>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell className="h-20 text-center text-muted-foreground" colSpan={4}>
-                    <span className="inline-flex items-center gap-2">
-                      <CheckCircle2 className="size-4" />
-                      La primera venta del día está a un clic.
-                    </span>
-                  </TableCell>
+                  <TableHead>Venta</TableHead>
+                  <TableHead>Hora</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
                 </TableRow>
-              ) : (
-                recentSales.map((sale) => (
-                  <TableRow key={sale.id}>
-                    <TableCell className="font-mono font-medium tabular-nums">#{sale.number}</TableCell>
-                    <TableCell className="font-mono text-muted-foreground tabular-nums">
-                      {sale.soldAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-                    </TableCell>
-                    <TableCell>
-                      {sale.status === 'cancelled' ? (
-                        <Badge variant="destructive">Anulada</Badge>
-                      ) : (
-                        <Badge variant="secondary">Completada</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatARS(sale.totalCents)}
+              </TableHeader>
+              <TableBody>
+                {recentSales.length === 0 ? (
+                  <TableRow>
+                    <TableCell className="h-20 text-center text-muted-foreground" colSpan={4}>
+                      <span className="inline-flex items-center gap-2">
+                        <CheckCircle2 className="size-4" />
+                        La primera venta del día está a un clic.
+                      </span>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                ) : (
+                  recentSales.map((sale) => (
+                    <TableRow key={sale.id}>
+                      <TableCell className="font-mono font-medium tabular-nums">
+                        #{sale.number}
+                      </TableCell>
+                      <TableCell className="font-mono text-muted-foreground tabular-nums">
+                        {sale.soldAt.toLocaleTimeString('es-AR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          timeZone: tz,
+                        })}
+                      </TableCell>
+                      <TableCell>
+                        {sale.status === 'cancelled' ? (
+                          <Badge variant="destructive">Anulada</Badge>
+                        ) : (
+                          <Badge variant="secondary">Completada</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {formatARS(sale.totalCents)}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       </BlurFade>
     </div>
   );
 }
-

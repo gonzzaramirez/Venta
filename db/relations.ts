@@ -11,6 +11,7 @@ export const relations = defineRelations(schema, (r) => ({
     customers: r.many.customers({ from: r.tenants.id, to: r.customers.tenantId }),
     sales: r.many.sales({ from: r.tenants.id, to: r.sales.tenantId }),
     purchases: r.many.purchases({ from: r.tenants.id, to: r.purchases.tenantId }),
+    expenses: r.many.expenses({ from: r.tenants.id, to: r.expenses.tenantId }),
     cashSessions: r.many.cashSessions({ from: r.tenants.id, to: r.cashSessions.tenantId }),
   },
   users: {
@@ -31,6 +32,14 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.products.id,
       to: r.productSuppliers.productId,
     }),
+    batches: r.many.productBatches({
+      from: r.products.id,
+      to: r.productBatches.productId,
+    }),
+    presentations: r.many.productPresentations({
+      from: r.products.id,
+      to: r.productPresentations.productId,
+    }),
   },
   sales: {
     tenant: r.one.tenants({ from: r.sales.tenantId, to: r.tenants.id }),
@@ -38,5 +47,13 @@ export const relations = defineRelations(schema, (r) => ({
     customer: r.one.customers({ from: r.sales.customerId, to: r.customers.id }),
     items: r.many.saleItems({ from: r.sales.id, to: r.saleItems.saleId }),
     payments: r.many.salePayments({ from: r.sales.id, to: r.salePayments.saleId }),
+  },
+  cashSessions: {
+    tenant: r.one.tenants({ from: r.cashSessions.tenantId, to: r.tenants.id }),
+    user: r.one.users({ from: r.cashSessions.userId, to: r.users.id }),
+    movements: r.many.cashMovements({
+      from: r.cashSessions.id,
+      to: r.cashMovements.cashSessionId,
+    }),
   },
 }));

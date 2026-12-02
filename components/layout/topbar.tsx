@@ -10,14 +10,21 @@ import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { canAccessRoute, type MemberRole } from '@/lib/permissions';
 
 const titles: Record<string, string> = {
   '/': 'Dashboard',
   '/ventas': 'Ventas',
+  '/ventas/kiosco': 'Modo Kiosco',
   '/ventas/historial': 'Historial de ventas',
   '/productos': 'Productos',
+  '/precios': 'Centro de Precios',
+  '/compras': 'Compras',
   '/proveedores': 'Proveedores',
+  '/gastos': 'Gastos',
   '/caja': 'Caja',
+  '/facturacion': 'Facturación',
+  '/integraciones': 'Integraciones',
   '/reportes': 'Reportes',
   '/actividad': 'Actividad',
   '/empleados': 'Equipo',
@@ -28,6 +35,7 @@ const navShortcuts: Record<string, string> = {
   h: '/ventas/historial',
   a: '/caja',
   p: '/productos',
+  c: '/precios',
   t: '/actividad',
   r: '/reportes',
   e: '/empleados',
@@ -43,7 +51,7 @@ function isTypingTarget(target: EventTarget | null) {
   );
 }
 
-export function Topbar() {
+export function Topbar({ role }: { role: MemberRole }) {
   const pathname = usePathname();
   const router = useRouter();
   const { openSale } = useSale();
@@ -70,14 +78,14 @@ export function Topbar() {
         return;
       }
       const href = navShortcuts[event.key.toLowerCase()];
-      if (href) {
+      if (href && canAccessRoute(role, href)) {
         event.preventDefault();
         router.push(href);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openSale, router]);
+  }, [openSale, role, router]);
 
   return (
     <>
@@ -123,7 +131,7 @@ export function Topbar() {
           </Button>
         </div>
       </header>
-      <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} />
+      <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} role={role} />
       <ShortcutsDialog onOpenChange={setHelpOpen} open={helpOpen} />
     </>
   );

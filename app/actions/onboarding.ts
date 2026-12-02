@@ -2,10 +2,12 @@
 
 import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { db, withTenant } from '@/db';
-import { invitations, memberships, tenants } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { auditLog, invitations, memberships, tenants } from '@/db/schema';
+import { getAuthContext, requireActionContext } from '@/lib/auth-context';
+import { canManageMemberRole, type MemberRole } from '@/lib/permissions';
 
 function slugify(value: string) {
   return value
@@ -38,8 +40,7 @@ export async function createTenant(formData: FormData) {
 }
 
 export async function saveBranding(formData: FormData) {
-  const ctx = await getAuthContext();
-  if (!ctx?.tenantId) redirect('/onboarding');
+  const ctx = await requireActionContext('team:manage');
   const tenantId = ctx.tenantId;
 
   const logoUrl = String(formData.get('logoUrl') ?? '').trim();
@@ -52,23 +53,39 @@ export async function saveBranding(formData: FormData) {
 }
 
 export async function inviteEmployee(formData: FormData) {
-  const ctx = await getAuthContext();
-  if (!ctx?.tenantId) redirect('/onboarding');
+  const ctx = await requireActionContext('team:manage');
 
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
-  const role = String(formData.get('role') ?? 'employee') === 'admin' ? 'admin' : 'employee';
+  const role: MemberRole = String(formData.get('role') ?? 'employee') === 'admin' ? 'admin' : 'employee';
   if (!email.includes('@')) throw new Error('Ingresá un email válido');
+  if (!canManageMemberRole(ctx.role, role, role)) {
+    throw new Error('Solo el dueño puede invitar administradores');
+  }
   const tenantId = ctx.tenantId;
 
-  await withTenant(tenantId, (tx) =>
-    tx.insert(invitations).values({ tenantId, email, role }),
-  );
-  redirect(String(formData.get('returnTo') ?? '') === '/empleados' ? '/empleados' : '/onboarding');
+  await withTenant(tenantId, async (tx) => {
+    const [created] = await tx
+      .insert(invitations)
+      .values({ tenantId, email, role })
+      .returning({ id: invitations.id });
+
+    await tx.insert(auditLog).values({
+      tenantId,
+      userId: ctx.user.id,
+      action: 'team.invitation_created',
+      entity: 'invitation',
+      entityId: created.id,
+      metadata: { email, role },
+    });
+  });
+
+  const returnTo = String(formData.get('returnTo') ?? '') === '/empleados' ? '/empleados' : '/onboarding';
+  revalidatePath(returnTo);
+  redirect(returnTo);
 }
 
 export async function finishEmployees() {
-  const ctx = await getAuthContext();
-  if (!ctx?.tenantId) redirect('/onboarding');
+  const ctx = await requireActionContext('team:manage');
   await db
     .update(tenants)
     .set({ onboardingStep: 'products' })

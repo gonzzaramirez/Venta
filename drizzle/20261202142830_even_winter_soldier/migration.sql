@@ -1,0 +1,1 @@
+ALTER TABLE "sale_items" ADD COLUMN "unit_cost_cents" integer DEFAULT 0 NOT NULL;

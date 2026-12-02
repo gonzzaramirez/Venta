@@ -28,6 +28,51 @@ export const paymentMethodEnum = pgEnum('payment_method', [
 ]);
 export const saleStatusEnum = pgEnum('sale_status', ['completed', 'cancelled']);
 export const stockMovementTypeEnum = pgEnum('stock_movement_type', ['sale', 'purchase', 'adjustment']);
+export const cashMovementTypeEnum = pgEnum('cash_movement_type', ['in', 'out']);
+export const pricingScopeEnum = pgEnum('pricing_scope', ['all', 'category', 'supplier']);
+export const roundingModeEnum = pgEnum('rounding_mode', [
+  'none',
+  'unit',
+  'ends_90',
+  'ends_99',
+  'nearest_50',
+  'nearest_100',
+]);
+export const priceBatchSourceEnum = pgEnum('price_batch_source', [
+  'manual',
+  'bulk',
+  'supplier',
+  'rule',
+  'import',
+]);
+export const batchStrategyEnum = pgEnum('batch_strategy', ['fifo', 'fefo']);
+export const expenseCategoryEnum = pgEnum('expense_category', [
+  'alquiler',
+  'servicios',
+  'proveedores',
+  'impuestos',
+  'sueldos',
+  'mantenimiento',
+  'otros',
+]);
+export const taxConditionEnum = pgEnum('tax_condition', [
+  'monotributo',
+  'responsable_inscripto',
+  'exento',
+  'consumidor_final',
+]);
+export const arcaEnvironmentEnum = pgEnum('arca_environment', [
+  'simulation',
+  'homologacion',
+  'produccion',
+]);
+export const invoiceTypeEnum = pgEnum('invoice_type', ['A', 'B', 'C', 'NC_A', 'NC_B', 'NC_C']);
+export const mpReconciliationStatusEnum = pgEnum('mp_reconciliation_status', [
+  'pending',
+  'matched',
+  'mismatch',
+  'approved',
+]);
 export const onboardingStepEnum = pgEnum('onboarding_step', [
   'profile',
   'branding',
@@ -146,6 +191,7 @@ export const products = pgTable.withRLS(
       .notNull()
       .default('0'),
     unit: productUnitEnum('unit').notNull().default('unit'),
+    batchStrategy: batchStrategyEnum('batch_strategy').notNull().default('fefo'),
     trackStock: boolean('track_stock').notNull().default(true),
     quickSale: boolean('quick_sale').notNull().default(false),
     imageUrl: text('image_url'),
@@ -247,12 +293,19 @@ export const sales = pgTable.withRLS(
     totalCents: integer('total_cents').notNull(),
     status: saleStatusEnum('status').notNull().default('completed'),
     soldAt: timestamp('sold_at', { withTimezone: true }).notNull().defaultNow(),
+    clientSaleId: uuid('client_sale_id'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledByUserId: uuid('cancelled_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    cancellationReason: text('cancellation_reason'),
     notes: text('notes'),
     ...timestamps,
   },
   (t) => [
     tenantIsolation(t.tenantId),
     uniqueIndex('sales_tenant_number_idx').on(t.tenantId, t.number),
+    uniqueIndex('sales_tenant_client_sale_idx').on(t.tenantId, t.clientSaleId),
     index('sales_tenant_sold_at_idx').on(t.tenantId, t.soldAt),
   ],
 );
@@ -268,6 +321,7 @@ export const saleItems = pgTable.withRLS(
     productId: uuid('product_id').references(() => products.id),
     nameSnapshot: text('name_snapshot').notNull(),
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    unitCostCents: integer('unit_cost_cents').notNull().default(0),
     unitPriceCents: integer('unit_price_cents').notNull(),
     discountCents: integer('discount_cents').notNull().default(0),
     subtotalCents: integer('subtotal_cents').notNull(),
@@ -327,6 +381,7 @@ export const purchases = pgTable.withRLS(
       .references(() => users.id),
     totalCents: integer('total_cents').notNull(),
     purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull().defaultNow(),
+    notes: text('notes'),
     ...timestamps,
   },
   (t) => [
@@ -365,23 +420,54 @@ export const cashSessions = pgTable.withRLS(
     closedAt: timestamp('closed_at', { withTimezone: true }),
     openingAmountCents: integer('opening_amount_cents').notNull().default(0),
     closingAmountCents: integer('closing_amount_cents'),
+    expectedCashCents: integer('expected_cash_cents'),
+    differenceCents: integer('difference_cents'),
+    blindClose: boolean('blind_close').notNull().default(false),
+    reconciledByUserId: uuid('reconciled_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    reconciledAt: timestamp('reconciled_at', { withTimezone: true }),
+    reconciliationNote: text('reconciliation_note'),
     notes: text('notes'),
   },
   (t) => [tenantIsolation(t.tenantId), index('cash_sessions_tenant_idx').on(t.tenantId)],
 );
 
-// Reserved for the ARCA integration: invoice numbers are strictly sequential per point of sale.
+export const cashMovements = pgTable.withRLS(
+  'cash_movements',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    cashSessionId: uuid('cash_session_id')
+      .notNull()
+      .references(() => cashSessions.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    type: cashMovementTypeEnum('type').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    reason: text('reason').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('cash_movements_session_idx').on(t.cashSessionId, t.createdAt),
+  ],
+);
+
+// ARCA / AFIP electronic invoicing: strictly sequential per point of sale and voucher type.
 export const invoiceSequences = pgTable.withRLS(
   'invoice_sequences',
   {
     tenantId: tenantIdColumn(),
     pointOfSale: integer('point_of_sale').notNull().default(1),
+    cbteTipo: integer('cbte_tipo').notNull().default(11),
     nextNumber: integer('next_number').notNull().default(1),
     ...timestamps,
   },
   (t) => [
     tenantIsolation(t.tenantId),
-    uniqueIndex('invoice_sequences_tenant_pos_idx').on(t.tenantId, t.pointOfSale),
+    uniqueIndex('invoice_sequences_tenant_pos_idx').on(t.tenantId, t.pointOfSale, t.cbteTipo),
   ],
 );
 
@@ -394,15 +480,111 @@ export const invoices = pgTable.withRLS(
       .notNull()
       .references(() => sales.id),
     pointOfSale: integer('point_of_sale').notNull().default(1),
+    invoiceType: invoiceTypeEnum('invoice_type').notNull().default('C'),
+    cbteTipo: integer('cbte_tipo').notNull().default(11),
     number: integer('number').notNull(),
     cae: text('cae'),
+    caeExpiresAt: timestamp('cae_expires_at', { withTimezone: true }),
     status: text('status').notNull().default('pending'),
+    totalCents: integer('total_cents').notNull().default(0),
+    netCents: integer('net_cents').notNull().default(0),
+    vatCents: integer('vat_cents').notNull().default(0),
+    customerDocType: integer('customer_doc_type').notNull().default(99),
+    customerDocNumber: varchar('customer_doc_number', { length: 20 }),
+    customerName: text('customer_name'),
+    qrPayload: text('qr_payload'),
+    creditNoteOfInvoiceId: uuid('credit_note_of_invoice_id'),
+    errorMessage: text('error_message'),
+    attempts: integer('attempts').notNull().default(0),
     issuedAt: timestamp('issued_at', { withTimezone: true }),
     createdAt: timestamps.createdAt,
   },
   (t) => [
     tenantIsolation(t.tenantId),
-    uniqueIndex('invoices_tenant_pos_number_idx').on(t.tenantId, t.pointOfSale, t.number),
+    uniqueIndex('invoices_tenant_pos_number_idx').on(
+      t.tenantId,
+      t.pointOfSale,
+      t.cbteTipo,
+      t.number,
+    ),
+    index('invoices_sale_idx').on(t.saleId),
+  ],
+);
+
+export const fiscalConfigs = pgTable.withRLS(
+  'fiscal_configs',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    cuit: varchar('cuit', { length: 20 }).notNull(),
+    businessName: text('business_name').notNull(),
+    taxCondition: taxConditionEnum('tax_condition').notNull().default('monotributo'),
+    pointOfSale: integer('point_of_sale').notNull().default(1),
+    environment: arcaEnvironmentEnum('environment').notNull().default('simulation'),
+    autoIssueOnSale: boolean('auto_issue_on_sale').notNull().default(false),
+    certPemEncrypted: text('cert_pem_encrypted'),
+    privateKeyEncrypted: text('private_key_encrypted'),
+    wsaaToken: text('wsaa_token'),
+    wsaaSign: text('wsaa_sign'),
+    wsaaExpiresAt: timestamp('wsaa_expires_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    uniqueIndex('fiscal_configs_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export const mpConnections = pgTable.withRLS(
+  'mp_connections',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    mode: varchar('mode', { length: 16 }).notNull().default('simulation'),
+    mpUserId: text('mp_user_id'),
+    accessTokenEncrypted: text('access_token_encrypted'),
+    refreshTokenEncrypted: text('refresh_token_encrypted'),
+    tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }),
+    posExternalId: text('pos_external_id'),
+    storeExternalId: text('store_external_id'),
+    active: boolean('active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    uniqueIndex('mp_connections_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export const mpReconciliations = pgTable.withRLS(
+  'mp_reconciliations',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    cashSessionId: uuid('cash_session_id')
+      .notNull()
+      .references(() => cashSessions.id, { onDelete: 'cascade' }),
+    status: mpReconciliationStatusEnum('status').notNull().default('pending'),
+    ventaTotalCents: integer('venta_total_cents').notNull().default(0),
+    mpTotalCents: integer('mp_total_cents').notNull().default(0),
+    differenceCents: integer('difference_cents').notNull().default(0),
+    matchedCount: integer('matched_count').notNull().default(0),
+    unmatchedSaleCount: integer('unmatched_sale_count').notNull().default(0),
+    unmatchedMpCount: integer('unmatched_mp_count').notNull().default(0),
+    feeTotalCents: integer('fee_total_cents').notNull().default(0),
+    taxWithholdingCents: integer('tax_withholding_cents').notNull().default(0),
+    netTotalCents: integer('net_total_cents').notNull().default(0),
+    details: jsonb('details').notNull().default(sql`'{}'::jsonb`),
+    approvedByUserId: uuid('approved_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvalNote: text('approval_note'),
+    ...timestamps,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    uniqueIndex('mp_reconciliations_session_idx').on(t.tenantId, t.cashSessionId),
   ],
 );
 
@@ -419,5 +601,145 @@ export const auditLog = pgTable.withRLS(
     createdAt: timestamps.createdAt,
   },
   (t) => [tenantIsolation(t.tenantId), index('audit_log_tenant_created_idx').on(t.tenantId, t.createdAt)],
+);
+
+export const pricingRules = pgTable.withRLS(
+  'pricing_rules',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    scopeType: pricingScopeEnum('scope_type').notNull(),
+    scopeId: uuid('scope_id'),
+    markupPercent: numeric('markup_percent', { precision: 7, scale: 2 }).notNull(),
+    roundingMode: roundingModeEnum('rounding_mode').notNull().default('unit'),
+    priority: integer('priority').notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('pricing_rules_tenant_scope_idx').on(t.tenantId, t.scopeType, t.scopeId),
+  ],
+);
+
+export const priceChangeBatches = pgTable.withRLS(
+  'price_change_batches',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    source: priceBatchSourceEnum('source').notNull(),
+    description: text('description').notNull(),
+    itemCount: integer('item_count').notNull().default(0),
+    revertedAt: timestamp('reverted_at', { withTimezone: true }),
+    revertedByUserId: uuid('reverted_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('price_change_batches_tenant_created_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+export const priceChangeItems = pgTable.withRLS(
+  'price_change_items',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => priceChangeBatches.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    oldPurchaseCents: integer('old_purchase_cents').notNull(),
+    newPurchaseCents: integer('new_purchase_cents').notNull(),
+    oldSaleCents: integer('old_sale_cents').notNull(),
+    newSaleCents: integer('new_sale_cents').notNull(),
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('price_change_items_batch_idx').on(t.batchId),
+  ],
+);
+
+export const productBatches = pgTable.withRLS(
+  'product_batches',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    batchCode: varchar('batch_code', { length: 64 }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull().default('0'),
+    unitCostCents: integer('unit_cost_cents').notNull().default(0),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('product_batches_product_expires_idx').on(t.tenantId, t.productId, t.expiresAt),
+  ],
+);
+
+export const productPresentations = pgTable.withRLS(
+  'product_presentations',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    barcode: varchar('barcode', { length: 64 }),
+    unitsPerPack: numeric('units_per_pack', { precision: 12, scale: 3 }).notNull(),
+    salePriceCents: integer('sale_price_cents').notNull(),
+    active: boolean('active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    uniqueIndex('product_presentations_tenant_barcode_idx').on(t.tenantId, t.barcode),
+    index('product_presentations_product_idx').on(t.productId),
+  ],
+);
+
+// Shared EAN/barcode reference catalog outside RLS (non-sensitive public product metadata).
+export const globalBarcodes = pgTable('global_barcodes', {
+  barcode: varchar('barcode', { length: 64 }).primaryKey(),
+  name: text('name').notNull(),
+  brand: text('brand'),
+  categoryHint: text('category_hint'),
+  imageUrl: text('image_url'),
+  source: text('source').notNull().default('openfoodfacts'),
+  ...timestamps,
+});
+
+export const expenses = pgTable.withRLS(
+  'expenses',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    cashSessionId: uuid('cash_session_id').references(() => cashSessions.id, {
+      onDelete: 'set null',
+    }),
+    category: expenseCategoryEnum('category').notNull().default('otros'),
+    description: text('description').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    paymentMethod: paymentMethodEnum('payment_method').notNull().default('cash'),
+    spentAt: timestamp('spent_at', { withTimezone: true }).notNull().defaultNow(),
+    notes: text('notes'),
+    ...timestamps,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('expenses_tenant_spent_idx').on(t.tenantId, t.spentAt),
+  ],
 );
 

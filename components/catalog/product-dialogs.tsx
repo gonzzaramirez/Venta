@@ -1,8 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Archive, MoreHorizontal, PackagePlus, Pencil } from 'lucide-react';
+import { Archive, CalendarClock, MoreHorizontal, PackagePlus, Pencil } from 'lucide-react';
 import { adjustStock, deactivateProduct, updateProduct } from '@/app/actions/catalog-admin';
+import {
+  ProductInventoryExtrasDialog,
+  type ProductBatchSummary,
+  type ProductPresentationSummary,
+} from '@/components/catalog/inventory-extras-dialog';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { Button } from '@/components/ui/button';
@@ -41,6 +46,9 @@ export type ProductDialogRow = {
   purchasePriceCents: number;
   salePriceCents: number;
   quickSale: boolean;
+  batchStrategy?: 'fifo' | 'fefo';
+  batches?: ProductBatchSummary[];
+  presentations?: ProductPresentationSummary[];
 };
 
 const unitOptions = [
@@ -272,6 +280,7 @@ export function ProductRowActions({
 }) {
   const [editOpen, setEditOpen] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
 
   return (
@@ -282,7 +291,7 @@ export function ProductRowActions({
         >
           <MoreHorizontal />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuItem onClick={() => setEditOpen(true)}>
             <Pencil />
             Editar
@@ -290,6 +299,10 @@ export function ProductRowActions({
           <DropdownMenuItem onClick={() => setStockOpen(true)}>
             <PackagePlus />
             Ajustar stock
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setExtrasOpen(true)}>
+            <CalendarClock />
+            Lotes y packs
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setDeactivateOpen(true)} variant="destructive">
@@ -309,6 +322,19 @@ export function ProductRowActions({
       ) : null}
       {stockOpen ? (
         <StockDialog onOpenChange={setStockOpen} open product={product} />
+      ) : null}
+      {extrasOpen ? (
+        <ProductInventoryExtrasDialog
+          onOpenChange={setExtrasOpen}
+          open
+          product={{
+            id: product.id,
+            name: product.name,
+            batchStrategy: product.batchStrategy ?? 'fefo',
+            batches: product.batches ?? [],
+            presentations: product.presentations ?? [],
+          }}
+        />
       ) : null}
       {deactivateOpen ? (
         <DeactivateProductDialog

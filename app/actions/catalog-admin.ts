@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
 import { auditLog, categories, products, stockMovements } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requireActionContext } from '@/lib/auth-context';
 
 const PRODUCT_UNITS = ['unit', 'kg', 'gram', 'liter'] as const;
 type ProductUnit = (typeof PRODUCT_UNITS)[number];
@@ -60,8 +60,7 @@ function readReason(formData: FormData) {
 }
 
 async function requireTenant() {
-  const ctx = await getAuthContext();
-  if (!ctx?.tenantId) redirect('/onboarding');
+  const ctx = await requireActionContext('catalog:manage');
   return { userId: ctx.user.id, tenantId: ctx.tenantId };
 }
 

@@ -1,14 +1,18 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { redirect } from 'next/navigation';
+import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { connection } from 'next/server';
+import { Download } from 'lucide-react';
+import { DateRangeFilter } from '@/components/analytics/date-range-filter';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
 import { auditLog, products, saleItems, sales, stockMovements, users } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
+import { resolveDateRange } from '@/lib/date-range';
 import { formatARS, formatNumber } from '@/lib/format';
+import { tenantDayStartSql } from '@/lib/timezone';
 
 export const instant = false;
 
@@ -93,107 +97,144 @@ function auditDetails(meta: Meta) {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
-export default async function ActivityPage() {
+export default async function ActivityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
+}) {
   await connection();
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const [params, ctx] = await Promise.all([searchParams, requirePageContext('activity:view')]);
   const tenantId = ctx.tenantId;
+  const dayStart = tenantDayStartSql(ctx.timezone);
+  const range = resolveDateRange(params, ctx.timezone, '30d');
 
-  const [today] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
-      })
-      .from(sales)
-      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now())`),
-  );
+  const auditRangeConds = [eq(auditLog.tenantId, tenantId)];
+  if (range.fromDate) auditRangeConds.push(gte(auditLog.createdAt, range.fromDate));
+  if (range.toDate) auditRangeConds.push(lte(auditLog.createdAt, range.toDate));
 
-  const [unitsToday] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        units: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::float8`,
-      })
-      .from(saleItems)
-      .innerJoin(sales, eq(sales.id, saleItems.saleId))
-      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.soldAt} >= date_trunc('day', now())`),
-  );
+  const movementRangeConds = [eq(stockMovements.tenantId, tenantId)];
+  if (range.fromDate) movementRangeConds.push(gte(stockMovements.createdAt, range.fromDate));
+  if (range.toDate) movementRangeConds.push(lte(stockMovements.createdAt, range.toDate));
 
-  const [catalogAudit] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        created: sql<number>`(count(*) filter (where ${auditLog.action} = 'product.created'))::int`,
-        adjusted: sql<number>`(count(*) filter (where ${auditLog.action} = 'product.stock_adjusted'))::int`,
-      })
-      .from(auditLog)
-      .where(eq(auditLog.tenantId, tenantId)),
-  );
+  const [[today], [unitsToday], [catalogAudit], saleAudit, catalogEntries, movements] =
+    await Promise.all([
+      withTenant(tenantId, (tx) =>
+        tx
+          .select({
+            count: sql<number>`count(*)::int`,
+            totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+          })
+          .from(sales)
+          .where(
+            and(
+              eq(sales.tenantId, tenantId),
+              eq(sales.status, 'completed'),
+              gte(sales.soldAt, dayStart),
+            ),
+          ),
+      ),
+      withTenant(tenantId, (tx) =>
+        tx
+          .select({
+            units: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::float8`,
+          })
+          .from(saleItems)
+          .innerJoin(sales, eq(sales.id, saleItems.saleId))
+          .where(
+            and(
+              eq(sales.tenantId, tenantId),
+              eq(sales.status, 'completed'),
+              gte(sales.soldAt, dayStart),
+            ),
+          ),
+      ),
+      withTenant(tenantId, (tx) =>
+        tx
+          .select({
+            created: sql<number>`(count(*) filter (where ${auditLog.action} = 'product.created'))::int`,
+            adjusted: sql<number>`(count(*) filter (where ${auditLog.action} = 'product.stock_adjusted'))::int`,
+          })
+          .from(auditLog)
+          .where(and(...auditRangeConds)),
+      ),
+      withTenant(tenantId, (tx) =>
+        tx
+          .select({
+            id: auditLog.id,
+            metadata: auditLog.metadata,
+            createdAt: auditLog.createdAt,
+            actorName: users.name,
+            actorEmail: users.email,
+          })
+          .from(auditLog)
+          .leftJoin(users, eq(users.id, auditLog.userId))
+          .where(and(...auditRangeConds, eq(auditLog.action, 'sale.created')))
+          .orderBy(desc(auditLog.createdAt))
+          .limit(50),
+      ),
+      withTenant(tenantId, (tx) =>
+        tx
+          .select({
+            id: auditLog.id,
+            action: auditLog.action,
+            entity: auditLog.entity,
+            entityId: auditLog.entityId,
+            metadata: auditLog.metadata,
+            createdAt: auditLog.createdAt,
+            actorName: users.name,
+            actorEmail: users.email,
+          })
+          .from(auditLog)
+          .leftJoin(users, eq(users.id, auditLog.userId))
+          .where(and(...auditRangeConds, inArray(auditLog.entity, ['product', 'category'])))
+          .orderBy(desc(auditLog.createdAt))
+          .limit(50),
+      ),
+      withTenant(tenantId, (tx) =>
+        tx
+          .select({
+            id: stockMovements.id,
+            type: stockMovements.type,
+            quantityDelta: stockMovements.quantityDelta,
+            balanceAfter: stockMovements.balanceAfter,
+            reason: stockMovements.reason,
+            createdAt: stockMovements.createdAt,
+            productName: products.name,
+            actorName: users.name,
+            actorEmail: users.email,
+            saleNumber: sales.number,
+          })
+          .from(stockMovements)
+          .leftJoin(products, eq(products.id, stockMovements.productId))
+          .leftJoin(users, eq(users.id, stockMovements.userId))
+          .leftJoin(sales, eq(sales.id, stockMovements.saleId))
+          .where(and(...movementRangeConds))
+          .orderBy(desc(stockMovements.createdAt))
+          .limit(50),
+      ),
+    ]);
 
-  const saleAudit = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        id: auditLog.id,
-        metadata: auditLog.metadata,
-        createdAt: auditLog.createdAt,
-        actorName: users.name,
-        actorEmail: users.email,
-      })
-      .from(auditLog)
-      .leftJoin(users, eq(users.id, auditLog.userId))
-      .where(and(eq(auditLog.tenantId, tenantId), eq(auditLog.action, 'sale.created')))
-      .orderBy(desc(auditLog.createdAt))
-      .limit(50),
-  );
-
-  const catalogEntries = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        id: auditLog.id,
-        action: auditLog.action,
-        entity: auditLog.entity,
-        entityId: auditLog.entityId,
-        metadata: auditLog.metadata,
-        createdAt: auditLog.createdAt,
-        actorName: users.name,
-        actorEmail: users.email,
-      })
-      .from(auditLog)
-      .leftJoin(users, eq(users.id, auditLog.userId))
-      .where(and(eq(auditLog.tenantId, tenantId), inArray(auditLog.entity, ['product', 'category'])))
-      .orderBy(desc(auditLog.createdAt))
-      .limit(50),
-  );
-
-  const movements = await withTenant(tenantId, (tx) =>
-    tx
-      .select({
-        id: stockMovements.id,
-        type: stockMovements.type,
-        quantityDelta: stockMovements.quantityDelta,
-        balanceAfter: stockMovements.balanceAfter,
-        reason: stockMovements.reason,
-        createdAt: stockMovements.createdAt,
-        productName: products.name,
-        actorName: users.name,
-        actorEmail: users.email,
-        saleNumber: sales.number,
-      })
-      .from(stockMovements)
-      .leftJoin(products, eq(products.id, stockMovements.productId))
-      .leftJoin(users, eq(users.id, stockMovements.userId))
-      .leftJoin(sales, eq(sales.id, stockMovements.saleId))
-      .where(eq(stockMovements.tenantId, tenantId))
-      .orderBy(desc(stockMovements.createdAt))
-      .limit(50),
-  );
+  const exportQuery = new URLSearchParams({ type: 'stock', range: range.preset });
+  if (range.fromInput) exportQuery.set('from', range.fromInput);
+  if (range.toInput) exportQuery.set('to', range.toInput);
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Actividad"
-        description="Quién vendió, quién cargó productos y cómo se movió el stock, con hora y usuario."
+        description={`Quién vendió, quién cargó productos y cómo se movió el stock · ${range.label}.`}
+        actions={
+          <a
+            className={buttonVariants({ size: 'sm', variant: 'outline' })}
+            href={`/api/reports/export?${exportQuery.toString()}`}
+          >
+            <Download className="size-4" />
+            Exportar stock CSV
+          </a>
+        }
       />
+
+      <DateRangeFilter fromInput={range.fromInput} preset={range.preset} toInput={range.toInput} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
