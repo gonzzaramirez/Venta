@@ -70,6 +70,124 @@ const DEFAULT_QUERIES = [
   'edulcorante',
   'gaseosa sin azucar',
   'bebida energetica',
+  'mayonesa',
+  'ketchup',
+  'mostaza',
+  'sal',
+  'pimienta',
+  'oregano',
+  'caldo',
+  'sopa',
+  'pure',
+  'milanesa',
+  'hamburguesa',
+  'salchicha',
+  'mortadela',
+  'tocino',
+  'panceta',
+  'lomo',
+  'bife',
+  'pollo',
+  'carne molida',
+  'atun',
+  'sardina',
+  'palmitos',
+  'aceitunas',
+  'pepinos',
+  'choclo',
+  'arvejas',
+  'lentejas',
+  'porotos',
+  'garbanzos',
+  'polenta',
+  'salsa tomate',
+  'tomate triturado',
+  'galletitas saladas',
+  'pan rallado',
+  'bizcochuelo',
+  'flan',
+  'gelatina',
+  'manzana',
+  'banana',
+  'naranja',
+  'pera',
+  'uva',
+  'frutilla',
+  'limon',
+  'papa',
+  'cebolla',
+  'ajo',
+  'zanahoria',
+  'lechuga',
+  'tomate',
+  'zapallo',
+  'zapallito',
+  'brocoli',
+  'coliflor',
+  'espinaca',
+  'acelga',
+  'pimiento',
+  'berenjena',
+  'batata',
+  'choclo fresco',
+  'quinoa',
+  'avena',
+  'granola',
+  'cereal',
+  'tostadas arroz',
+  'galletitas arroz',
+  'chupetin',
+  'chocolate blanco',
+  'cocoa',
+  'cacao',
+  'dulce de membrillo',
+  'almendras',
+  'nueces',
+  'avellanas',
+  'pasas de uva',
+  'ciruela seca',
+  'dátiles',
+  'turron de mani',
+  'manteca',
+  'crema',
+  'ricota',
+  'mozzarella',
+  'parmesano',
+  'cheddar',
+  'feta',
+  'danette',
+  'flan casero',
+  'yogur bebible',
+  'leche condensada',
+  'leche en polvo',
+  'cafe molido',
+  'cafe en grano',
+  'te verde',
+  'te negro',
+  'mate',
+  'yerba organica',
+  'azucar impalpable',
+  'azucar rubia',
+  'stevia',
+  'sacarina',
+  'edulcorante liquido',
+  'harina integral',
+  'harina leudante',
+  'maicena',
+  'levadura',
+  'bicarbonato',
+  'polvo hornear',
+  'vainilla',
+  'canela',
+  'nuez moscada',
+  'laurel',
+  'pimenton',
+  'comino',
+  'curry',
+  'ajo en polvo',
+  'cebolla en polvo',
+  'caldo pollo',
+  'caldo verdura',
 ];
 
 type ImportedProduct = {
@@ -108,15 +226,16 @@ function categoryFrom(raw: unknown) {
   return first ? first.replace(/-/g, ' ') : 'General';
 }
 
-function unitFrom(productDataJson: string) {
+function unitFrom(productDataJson: string, category: string) {
+  // Only produce and bakery are sold by weight; everything else is a packaged unit.
+  const weighable = /frut|verdur|panader|pasteler/i.test(category);
+  if (!weighable) return 'unit';
   try {
     const data = JSON.parse(productDataJson) as Record<string, unknown>;
-    const declaredUnit = String(data.measurement_unit_un || data.MeasurementUnitUn || '').toLowerCase();
-    const soldBy = String(data.SoldBy || data.soldBy || '').toLowerCase();
-    // Only products sold by weight (meat, cold cuts, cheese, produce) are weighed.
-    // Beverages and packaged supermarket goods always use a fixed unit price.
-    if (declaredUnit.includes('kg') || soldBy === 'kg') return 'kg';
-    if ((declaredUnit.includes('g') || soldBy === 'g') && !declaredUnit.includes('ml')) return 'gram';
+    // measurement_unit is the actual selling unit (un = packaged unit, kg = weighed).
+    const sellingUnit = String(data.measurement_unit || data.MeasurementUnit || '').toLowerCase();
+    if (sellingUnit === 'kg') return 'kg';
+    if (sellingUnit === 'g' || sellingUnit === 'gr' || sellingUnit === 'gram') return 'gram';
   } catch {
     // Keep the default unit when the supermarket payload is not JSON.
   }
@@ -197,7 +316,7 @@ async function fetchStore(store: Store, query: string, from: number, to: number,
       image,
       priceCents: Math.round(price * 100),
       category: categoryFrom(product.categories?.[0]),
-      unit: unitFrom(productDataJson(product)),
+      unit: unitFrom(productDataJson(product), categoryFrom(product.categories?.[0])),
       source: store.name,
     });
   }
@@ -285,6 +404,7 @@ async function main() {
               categoryId,
               salePriceCents: item.priceCents,
               imageUrl: item.image,
+              unit: item.unit as 'unit' | 'kg' | 'gram' | 'liter',
             })
             .where(eq(products.id, existing.id));
           updated++;
