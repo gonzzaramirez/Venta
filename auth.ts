@@ -4,11 +4,13 @@ import Google from 'next-auth/providers/google';
 import { resolveGoogleIdentity } from '@/lib/accounts';
 
 /**
- * Development-only credentials login (S10/T8). Never enabled in production.
- * The real Google provider stays intact and is used whenever mock mode is off.
+ * Development-only credentials login (S10/T8). Never enabled in real production.
+ * Allowed in `next dev` (NODE_ENV !== 'production') or in local compiled dev containers
+ * that explicitly set `APP_ENV=development` alongside `MOCK_AUTH=true`.
  */
 export function isMockAuthEnabled(env: NodeJS.ProcessEnv = process.env) {
-  return env.MOCK_AUTH === 'true' && env.NODE_ENV !== 'production';
+  if (env.MOCK_AUTH !== 'true') return false;
+  return env.NODE_ENV !== 'production' || env.APP_ENV === 'development';
 }
 
 const mockAuth = isMockAuthEnabled();

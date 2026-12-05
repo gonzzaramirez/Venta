@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useRouter } from 'next/navigation';
 import { AlertCircle, CloudOff, Minus, Plus, Receipt, ScanLine, Tag, Trash2 } from 'lucide-react';
 import { createSale } from '@/app/actions/sales';
+import { ProductThumbnail } from '@/components/catalog/product-thumbnail';
 import { CameraScanner } from '@/components/sales/camera-scanner';
 import { enqueueOfflineSale } from '@/components/sales/offline-queue';
 import {
@@ -638,17 +639,28 @@ export function QuickSale({
                   onClick={() => addProduct(product)}
                   type="button"
                 >
-                  <span className="flex items-start justify-between gap-2">
-                    <span className={`font-semibold text-foreground ${kioskMode ? 'text-base' : ''}`}>
-                      {product.name}
-                    </span>
-                    <span className="shrink-0 font-mono text-sm font-semibold tabular-nums">
-                      {formatARS(product.salePriceCents)}
-                      {isFractionalUnit(product.unit) ? (
-                        <span className="text-xs font-normal text-muted-foreground">
-                          /{UNIT_SHORT_LABELS[product.unit]}
-                        </span>
-                      ) : null}
+                  <span className="flex items-start gap-3">
+                    {product.imageUrl ? (
+                      <ProductThumbnail
+                        alt={product.name}
+                        size={kioskMode ? 'md' : 'sm'}
+                        src={product.imageUrl}
+                      />
+                    ) : null}
+                    <span className="flex min-w-0 flex-1 items-start justify-between gap-2">
+                      <span
+                        className={`font-semibold text-foreground ${kioskMode ? 'text-base' : ''}`}
+                      >
+                        {product.name}
+                      </span>
+                      <span className="shrink-0 font-mono text-sm font-semibold tabular-nums">
+                        {formatARS(product.salePriceCents)}
+                        {isFractionalUnit(product.unit) ? (
+                          <span className="text-xs font-normal text-muted-foreground">
+                            /{UNIT_SHORT_LABELS[product.unit]}
+                          </span>
+                        ) : null}
+                      </span>
                     </span>
                   </span>
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">

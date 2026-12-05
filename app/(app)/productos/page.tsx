@@ -4,10 +4,14 @@ import { connection } from 'next/server';
 import { AlertTriangle, Percent } from 'lucide-react';
 import { finishOnboarding } from '@/app/actions/products';
 import { CreateProductDialog } from '@/components/catalog/barcode-create-dialog';
+import { CatalogExportMenu } from '@/components/catalog/catalog-export-menu';
 import { CategoriesDialog } from '@/components/catalog/categories-dialog';
 import { CsvImportDialog } from '@/components/catalog/csv-import-dialog';
+import { EnrichImagesButton } from '@/components/catalog/enrich-images-button';
+import { GlobalCatalogDialog } from '@/components/catalog/global-catalog-dialog';
 import { ProductAudit } from '@/components/catalog/product-audit';
 import { ProductsTable } from '@/components/catalog/products-table';
+import { QuickStockDialog } from '@/components/catalog/quick-stock-dialog';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -35,9 +39,10 @@ export default async function ProductsPage() {
   const canManage = hasPermission(ctx.role, 'catalog:manage');
   const canViewCosts = hasPermission(ctx.role, 'catalog:view_costs');
 
-  const [items, categoryItems, batchItems, presentationItems, auditItems] = await Promise.all([
-    withTenant(tenantId, (tx) =>
-      tx
+  const { items, categoryItems, batchItems, presentationItems, auditItems } = await withTenant(
+    tenantId,
+    async (tx) => {
+      const items = await tx
         .select()
         .from(products)
         .where(
@@ -47,60 +52,62 @@ export default async function ProductsPage() {
             isNull(products.deletedAt),
           ),
         )
-        .orderBy(desc(products.createdAt)),
-    ),
-    withTenant(tenantId, (tx) =>
-      tx
+        .orderBy(desc(products.createdAt));
+
+      const categoryItems = await tx
         .select()
         .from(categories)
         .where(eq(categories.tenantId, tenantId))
-        .orderBy(categories.position, categories.name),
-    ),
-    canManage
-      ? withTenant(tenantId, (tx) =>
-          tx
-            .select()
-            .from(productBatches)
-            .where(and(eq(productBatches.tenantId, tenantId), gt(productBatches.quantity, '0')))
-            .orderBy(productBatches.expiresAt),
+        .orderBy(categories.position, categories.name);
+
+      if (!canManage) {
+        return {
+          items,
+          categoryItems,
+          batchItems: [],
+          presentationItems: [],
+          auditItems: [],
+        };
+      }
+
+      const batchItems = await tx
+        .select()
+        .from(productBatches)
+        .where(and(eq(productBatches.tenantId, tenantId), gt(productBatches.quantity, '0')))
+        .orderBy(productBatches.expiresAt);
+
+      const presentationItems = await tx
+        .select()
+        .from(productPresentations)
+        .where(
+          and(
+            eq(productPresentations.tenantId, tenantId),
+            eq(productPresentations.active, true),
+          ),
+        );
+
+      const auditItems = await tx
+        .select({
+          id: auditLog.id,
+          action: auditLog.action,
+          entity: auditLog.entity,
+          entityId: auditLog.entityId,
+          metadata: auditLog.metadata,
+          createdAt: auditLog.createdAt,
+          actorName: users.name,
+          actorEmail: users.email,
+        })
+        .from(auditLog)
+        .leftJoin(users, eq(users.id, auditLog.userId))
+        .where(
+          and(eq(auditLog.tenantId, tenantId), inArray(auditLog.entity, ['product', 'category'])),
         )
-      : Promise.resolve([]),
-    canManage
-      ? withTenant(tenantId, (tx) =>
-          tx
-            .select()
-            .from(productPresentations)
-            .where(
-              and(
-                eq(productPresentations.tenantId, tenantId),
-                eq(productPresentations.active, true),
-              ),
-            ),
-        )
-      : Promise.resolve([]),
-    canManage
-      ? withTenant(tenantId, (tx) =>
-          tx
-            .select({
-              id: auditLog.id,
-              action: auditLog.action,
-              entity: auditLog.entity,
-              entityId: auditLog.entityId,
-              metadata: auditLog.metadata,
-              createdAt: auditLog.createdAt,
-              actorName: users.name,
-              actorEmail: users.email,
-            })
-            .from(auditLog)
-            .leftJoin(users, eq(users.id, auditLog.userId))
-            .where(
-              and(eq(auditLog.tenantId, tenantId), inArray(auditLog.entity, ['product', 'category'])),
-            )
-            .orderBy(desc(auditLog.createdAt))
-            .limit(50),
-        )
-      : Promise.resolve([]),
-  ]);
+        .orderBy(desc(auditLog.createdAt))
+        .limit(50);
+
+      return { items, categoryItems, batchItems, presentationItems, auditItems };
+    },
+  );
 
   const productCounts = new Map<string, number>();
   const productNames = new Map<string, string>();
@@ -189,6 +196,7 @@ export default async function ProductsPage() {
   const lowStock = items.filter(
     (item) => Number(item.stockQuantity) <= Number(item.minStockQuantity),
   );
+  const missingImagesCount = items.filter((item) => Boolean(item.barcode) && !item.imageUrl).length;
   const inventoryCents = canViewCosts
     ? items.reduce((sum, item) => sum + Number(item.stockQuantity) * item.purchasePriceCents, 0)
     : 0;
@@ -199,28 +207,43 @@ export default async function ProductsPage() {
         title="Productos"
         description={
           canManage
-            ? 'Cargá mercadería con código de barras o CSV, controlá lotes/packs y actualizá precios en bloque.'
-            : 'Consultá precios de venta, códigos de barras y stock disponible.'
+            ? 'Buscá productos online con foto y código de barras, ajustá stock rápido y descargá listas CSV.'
+            : 'Consultá precios de venta, códigos de barras, stock disponible y descargá listas CSV.'
         }
         actions={
-          canManage ? (
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage ? <GlobalCatalogDialog /> : null}
+            {canManage ? <EnrichImagesButton missingCount={missingImagesCount} /> : null}
+            {canManage ? (
+              <QuickStockDialog
+                products={items.map((item) => ({
+                  id: item.id,
+                  name: item.name,
+                  barcode: item.barcode,
+                  stockQuantity: item.stockQuantity,
+                  minStockQuantity: item.minStockQuantity,
+                  unit: item.unit,
+                }))}
+              />
+            ) : null}
+            <CatalogExportMenu canViewCosts={canViewCosts} />
+            {canManage ? <CsvImportDialog /> : null}
+            {canManage ? (
               <Link className={buttonVariants({ variant: 'outline' })} href="/precios">
                 <Percent />
-                Centro de Precios
+                Precios
               </Link>
-              <CsvImportDialog />
-              <CategoriesDialog categories={categorySummaries} />
-              {ctx.tenant.onboardingStep === 'products' ? (
-                <form action={finishOnboarding}>
-                  <Button size="lg" type="submit" variant="outline">
-                    Terminar configuración
-                  </Button>
-                </form>
-              ) : null}
-              <CreateProductDialog categoryOptions={createCategoryOptions} />
-            </div>
-          ) : null
+            ) : null}
+            {canManage ? <CategoriesDialog categories={categorySummaries} /> : null}
+            {canManage && ctx.tenant.onboardingStep === 'products' ? (
+              <form action={finishOnboarding}>
+                <Button size="lg" type="submit" variant="outline">
+                  Terminar configuración
+                </Button>
+              </form>
+            ) : null}
+            {canManage ? <CreateProductDialog categoryOptions={createCategoryOptions} /> : null}
+          </div>
         }
       />
 
@@ -300,6 +323,7 @@ export default async function ProductsPage() {
               ...(canViewCosts ? { purchasePriceCents: item.purchasePriceCents } : {}),
               salePriceCents: item.salePriceCents,
               quickSale: item.quickSale,
+              imageUrl: item.imageUrl,
               batchStrategy: item.batchStrategy,
               batches: batchesByProduct.get(item.id) ?? [],
               presentations: presentationsByProduct.get(item.id) ?? [],

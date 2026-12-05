@@ -26,7 +26,7 @@ export async function switchTenantAction(formData: FormData) {
   cookieStore.set(ACTIVE_TENANT_COOKIE, tenantId, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.NODE_ENV === 'production' && process.env.APP_ENV !== 'development',
     path: '/',
     maxAge: 60 * 60 * 24 * 365,
   });

@@ -22,6 +22,10 @@ const actionLabels: Record<string, { label: string; variant: BadgeVariant }> = {
   'product.created': { label: 'Producto creado', variant: 'secondary' },
   'product.updated': { label: 'Producto editado', variant: 'outline' },
   'product.stock_adjusted': { label: 'Stock ajustado', variant: 'default' },
+  'product.stock_batch_adjusted': { label: 'Stock rápido (lote)', variant: 'default' },
+  'product.stock_csv_imported': { label: 'Stock importado CSV', variant: 'default' },
+  'product.added_from_global_catalog': { label: 'Alta desde Catálogo AR', variant: 'secondary' },
+  'product.csv_imported': { label: 'Catálogo importado CSV', variant: 'secondary' },
   'product.deactivated': { label: 'Producto dado de baja', variant: 'destructive' },
   'category.created': { label: 'Categoría creada', variant: 'outline' },
   'category.renamed': { label: 'Categoría renombrada', variant: 'outline' },
@@ -52,6 +56,9 @@ function metadataDetails(entry: ProductAuditEntry) {
   }
   if (typeof metadata.balance === 'number') parts.push(`Stock final: ${metadata.balance}`);
   if (typeof metadata.stock === 'number') parts.push(`Stock inicial: ${metadata.stock}`);
+  if (typeof metadata.added === 'number') parts.push(`Agregados: ${metadata.added}`);
+  if (typeof metadata.created === 'number') parts.push(`Nuevos: ${metadata.created}`);
+  if (typeof metadata.updated === 'number') parts.push(`Actualizados: ${metadata.updated}`);
   if (typeof metadata.previousName === 'string') parts.push(`Antes: ${metadata.previousName}`);
   if (Array.isArray(metadata.changed)) {
     parts.push(

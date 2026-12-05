@@ -1,11 +1,12 @@
+import { connection } from 'next/server';
 import { Store } from 'lucide-react';
-import { signIn } from '@/auth';
+import { isMockAuthEnabled, signIn } from '@/auth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldContent, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
-const mockAuth = process.env.MOCK_AUTH === 'true' && process.env.NODE_ENV !== 'production';
+export const instant = false;
 
 async function mockSignIn(formData: FormData) {
   'use server';
@@ -19,7 +20,10 @@ async function googleSignIn() {
   await signIn('google', { redirectTo: '/' });
 }
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  await connection();
+  const mockAuth = isMockAuthEnabled();
+
   return (
     <main className="flex min-h-svh items-center justify-center bg-background px-6 py-12">
       <div className="w-full max-w-sm">

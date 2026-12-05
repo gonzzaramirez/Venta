@@ -1,21 +1,29 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { createColumnHelper } from '@tanstack/react-table';
+import { Minus, Plus } from 'lucide-react';
+import { quickAdjustStockAction } from '@/app/actions/stock';
 import {
   ProductRowActions,
   type CatalogCategory,
   type ProductDialogRow,
 } from '@/components/catalog/product-dialogs';
+import { ProductThumbnail } from '@/components/catalog/product-thumbnail';
 import { appTableFeatures, DataTable } from '@/components/data-table/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { gooeyToast } from '@/components/ui/goey-toaster';
+import { Input } from '@/components/ui/input';
 import { formatARS, formatNumber } from '@/lib/format';
 
 export type ProductRow = Omit<ProductDialogRow, 'purchasePriceCents'> & {
   purchasePriceCents?: number;
   categoryName: string | null;
 };
+
+type StockFilter = 'all' | 'low' | 'out';
 
 const unitLabel: Record<string, string> = {
   unit: 'Unidad',
@@ -26,6 +34,137 @@ const unitLabel: Record<string, string> = {
 
 const helper = createColumnHelper<typeof appTableFeatures, ProductRow>();
 
+function QuickStockCell({
+  productId,
+  productName,
+  stockQuantity,
+  minStockQuantity,
+  canManage,
+}: {
+  productId: string;
+  productName: string;
+  stockQuantity: string;
+  minStockQuantity: string;
+  canManage: boolean;
+}) {
+  const router = useRouter();
+  const serverStock = Number(stockQuantity);
+  const minStock = Number(minStockQuantity);
+  const [optimistic, setOptimistic] = useState<{ base: number; value: number } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(serverStock));
+  const [isPending, startTransition] = useTransition();
+
+  const displayStock =
+    optimistic && optimistic.base === serverStock ? optimistic.value : serverStock;
+
+  const isLow = displayStock <= minStock;
+
+  if (!canManage) {
+    return <Badge variant={isLow ? 'destructive' : 'secondary'}>{formatNumber(displayStock)}</Badge>;
+  }
+
+  const commit = (mode: 'delta' | 'absolute', quantity: number) => {
+    const expected = mode === 'absolute' ? quantity : displayStock + quantity;
+    if (expected < 0) return;
+    const prev = optimistic;
+    const rounded = Math.round(expected * 1000) / 1000;
+    setOptimistic({ base: serverStock, value: rounded });
+    setEditing(false);
+
+    startTransition(async () => {
+      const res = await quickAdjustStockAction({
+        productId,
+        mode,
+        quantity,
+        reason: mode === 'delta' ? 'Ajuste rápido' : 'Conteo rápido en tabla',
+      });
+      if (!res.ok) {
+        setOptimistic(prev);
+        gooeyToast.error(res.error, {
+          duration: 3500,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        return;
+      }
+      setOptimistic({ base: serverStock, value: res.balance });
+      router.refresh();
+    });
+  };
+
+  const commitDraft = () => {
+    const parsed = Number(draft.replace(',', '.').trim());
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed === displayStock) {
+      setDraft(String(displayStock));
+      setEditing(false);
+      return;
+    }
+    commit('absolute', parsed);
+  };
+
+  return (
+    <div className="inline-flex items-center gap-1">
+      <Button
+        aria-label={`Restar 1 al stock de ${productName}`}
+        disabled={isPending || displayStock <= 0}
+        onClick={() => commit('delta', -1)}
+        size="icon-xs"
+        type="button"
+        variant="outline"
+      >
+        <Minus className="size-3" />
+      </Button>
+      {editing ? (
+        <Input
+          aria-label={`Stock de ${productName}`}
+          autoFocus
+          className="h-6 w-16 px-1.5 text-center font-mono text-xs tabular-nums"
+          inputMode="decimal"
+          onBlur={commitDraft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commitDraft();
+            } else if (e.key === 'Escape') {
+              setDraft(String(displayStock));
+              setEditing(false);
+            }
+          }}
+          value={draft}
+        />
+      ) : (
+        <button
+          className="min-w-[2.5rem] rounded-full transition-opacity hover:opacity-80"
+          onClick={() => {
+            setDraft(String(displayStock));
+            setEditing(true);
+          }}
+          title="Clic para escribir el stock exacto"
+          type="button"
+        >
+          <Badge variant={isLow ? 'destructive' : 'secondary'}>
+            {formatNumber(displayStock)}
+          </Badge>
+        </button>
+      )}
+      <Button
+        aria-label={`Sumar 1 al stock de ${productName}`}
+        disabled={isPending}
+        onClick={() => commit('delta', 1)}
+        size="icon-xs"
+        type="button"
+        variant="outline"
+      >
+        <Plus className="size-3" />
+      </Button>
+    </div>
+  );
+}
+
 function buildColumns(
   categories: CatalogCategory[],
   options: { canViewCosts: boolean; canManage: boolean },
@@ -34,11 +173,14 @@ function buildColumns(
     helper.accessor('name', {
       header: 'Producto',
       cell: (info) => (
-        <div>
-          <p className="font-medium text-foreground">{info.getValue()}</p>
-          <p className="text-xs text-muted-foreground">
-            {unitLabel[info.row.original.unit] ?? 'Unidad'}
-          </p>
+        <div className="flex items-center gap-2.5">
+          <ProductThumbnail alt={info.getValue()} size="sm" src={info.row.original.imageUrl} />
+          <div className="min-w-0">
+            <p className="font-medium text-foreground">{info.getValue()}</p>
+            <p className="text-xs text-muted-foreground">
+              {unitLabel[info.row.original.unit] ?? 'Unidad'}
+            </p>
+          </div>
         </div>
       ),
     }),
@@ -61,13 +203,15 @@ function buildColumns(
     }),
     helper.accessor('stockQuantity', {
       header: 'Stock',
-      cell: (info) => {
-        const stock = Number(info.getValue());
-        const min = Number(info.row.original.minStockQuantity);
-        return (
-          <Badge variant={stock <= min ? 'destructive' : 'secondary'}>{formatNumber(stock)}</Badge>
-        );
-      },
+      cell: (info) => (
+        <QuickStockCell
+          canManage={options.canManage}
+          minStockQuantity={info.row.original.minStockQuantity}
+          productId={info.row.original.id}
+          productName={info.row.original.name}
+          stockQuantity={info.getValue()}
+        />
+      ),
     }),
     ...(options.canViewCosts
       ? [
@@ -139,19 +283,26 @@ export function ProductsTable({
   canManage?: boolean;
 }) {
   const [category, setCategory] = useState<string>('all');
+  const [stockFilter, setStockFilter] = useState<StockFilter>('all');
 
   const columns = useMemo(
     () => buildColumns(categories, { canViewCosts, canManage }),
     [categories, canManage, canViewCosts],
   );
 
-  const counts = useMemo(() => {
+  const { counts, lowCount, outCount } = useMemo(() => {
     const map = new Map<string, number>();
+    let low = 0;
+    let out = 0;
     for (const row of data) {
+      const stock = Number(row.stockQuantity);
+      const min = Number(row.minStockQuantity);
+      if (stock <= min) low++;
+      if (stock <= 0) out++;
       if (!row.categoryId) continue;
       map.set(row.categoryId, (map.get(row.categoryId) ?? 0) + 1);
     }
-    return map;
+    return { counts: map, lowCount: low, outCount: out };
   }, [data]);
 
   const uncategorized = data.filter((row) => !row.categoryId).length;
@@ -160,18 +311,57 @@ export function ProductsTable({
   );
 
   const filteredData = useMemo(() => {
-    if (category === 'all') return data;
-    if (category === 'none') return data.filter((row) => !row.categoryId);
-    return data.filter((row) => row.categoryId === category);
-  }, [category, data]);
+    return data.filter((row) => {
+      if (category === 'none' && row.categoryId) return false;
+      if (category !== 'all' && category !== 'none' && row.categoryId !== category) return false;
+
+      const stock = Number(row.stockQuantity);
+      const min = Number(row.minStockQuantity);
+      if (stockFilter === 'low' && stock > min) return false;
+      if (stockFilter === 'out' && stock > 0) return false;
+      return true;
+    });
+  }, [category, stockFilter, data]);
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-slate">Stock</span>
+        <Button
+          onClick={() => setStockFilter('all')}
+          size="xs"
+          type="button"
+          variant={stockFilter === 'all' ? 'default' : 'outline'}
+        >
+          Todos
+          <span className="font-mono tabular-nums">{data.length}</span>
+        </Button>
+        <Button
+          onClick={() => setStockFilter('low')}
+          size="xs"
+          type="button"
+          variant={stockFilter === 'low' ? 'default' : 'outline'}
+        >
+          Bajo stock
+          <span className="font-mono tabular-nums">{lowCount}</span>
+        </Button>
+        <Button
+          onClick={() => setStockFilter('out')}
+          size="xs"
+          type="button"
+          variant={stockFilter === 'out' ? 'default' : 'outline'}
+        >
+          Sin stock
+          <span className="font-mono tabular-nums">{outCount}</span>
+        </Button>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-slate">Categoría</span>
         <Button
           onClick={() => setCategory('all')}
           size="xs"
+          type="button"
           variant={category === 'all' ? 'default' : 'outline'}
         >
           Todas
@@ -182,6 +372,7 @@ export function ProductsTable({
             key={item.id}
             onClick={() => setCategory(item.id)}
             size="xs"
+            type="button"
             variant={category === item.id ? 'default' : 'outline'}
           >
             {item.name}
@@ -192,6 +383,7 @@ export function ProductsTable({
           <Button
             onClick={() => setCategory('none')}
             size="xs"
+            type="button"
             variant={category === 'none' ? 'default' : 'outline'}
           >
             Sin categoría
@@ -204,9 +396,11 @@ export function ProductsTable({
         columns={columns}
         data={filteredData}
         emptyMessage={
-          category === 'all'
-            ? 'Todavía no cargaste productos.'
-            : 'No hay productos en esta categoría.'
+          stockFilter !== 'all'
+            ? 'No hay productos que coincidan con este filtro de stock.'
+            : category === 'all'
+              ? 'Todavía no cargaste productos. Probá sumar desde "Buscar online".'
+              : 'No hay productos en esta categoría.'
         }
         searchPlaceholder="Buscar por nombre, código o categoría..."
         searchValue={searchValue}

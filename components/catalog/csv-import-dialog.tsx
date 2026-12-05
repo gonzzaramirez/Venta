@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Download, FileSpreadsheet, Upload } from 'lucide-react';
-import { importCatalogCsv } from '@/app/actions/catalog-import';
+import { importCatalogCsv, importStockCsv } from '@/app/actions/catalog-import';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -15,26 +15,47 @@ import {
 } from '@/components/ui/dialog';
 import { gooeyToast } from '@/components/ui/goey-toaster';
 import { Textarea } from '@/components/ui/textarea';
-import { CATALOG_CSV_TEMPLATE, parseCatalogCsv } from '@/lib/csv';
+import {
+  CATALOG_CSV_TEMPLATE,
+  STOCK_CSV_TEMPLATE,
+  parseCatalogCsv,
+  parseStockCsv,
+} from '@/lib/csv';
+
+type ImportMode = 'catalog' | 'stock';
 
 export function CsvImportDialog() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<ImportMode>('catalog');
   const [csvText, setCsvText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const parsed = useMemo(() => {
-    if (!csvText.trim()) return null;
+  const parsedCatalog = useMemo(() => {
+    if (mode !== 'catalog' || !csvText.trim()) return null;
     return parseCatalogCsv(csvText);
-  }, [csvText]);
+  }, [csvText, mode]);
+
+  const parsedStock = useMemo(() => {
+    if (mode !== 'stock' || !csvText.trim()) return null;
+    return parseStockCsv(csvText);
+  }, [csvText, mode]);
+
+  const validCount =
+    mode === 'catalog' ? (parsedCatalog?.rows.length ?? 0) : (parsedStock?.rows.length ?? 0);
+  const parseErrors =
+    mode === 'catalog' ? (parsedCatalog?.errors ?? []) : (parsedStock?.errors ?? []);
 
   const downloadTemplate = () => {
-    const blob = new Blob([CATALOG_CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' });
+    const content = mode === 'catalog' ? CATALOG_CSV_TEMPLATE : STOCK_CSV_TEMPLATE;
+    const filename =
+      mode === 'catalog' ? 'plantilla-productos-venta.csv' : 'plantilla-stock-venta.csv';
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'plantilla-productos-venta.csv';
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -48,12 +69,35 @@ export function CsvImportDialog() {
   };
 
   const handleImport = () => {
-    if (!parsed || parsed.rows.length === 0 || isPending) return;
+    if (validCount === 0 || isPending) return;
     setError(null);
     const fd = new FormData();
     fd.set('csv', csvText);
 
     startTransition(async () => {
+      if (mode === 'stock') {
+        const res = await importStockCsv(fd);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        setOpen(false);
+        setCsvText('');
+        gooeyToast.success(`Stock actualizado en ${res.updated} productos`, {
+          description:
+            res.notFound > 0
+              ? `${res.notFound} códigos no estaban en tu catálogo.`
+              : 'Todos los movimientos quedaron registrados.',
+          duration: 4500,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+        return;
+      }
+
       const res = await importCatalogCsv(fd);
       if (!res.ok) {
         setError(res.error);
@@ -81,9 +125,9 @@ export function CsvImportDialog() {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} variant="outline">
+      <Button onClick={() => setOpen(true)} type="button" variant="outline">
         <FileSpreadsheet />
-        Importar / Exportar
+        Importar CSV
       </Button>
 
       <Dialog
@@ -96,25 +140,55 @@ export function CsvImportDialog() {
         <DialogContent className="max-w-2xl p-5 sm:max-w-2xl sm:p-6">
           <DialogHeader>
             <DialogTitle className="text-2xl font-black tracking-[-0.03em]">
-              Importar o exportar catálogo (CSV / Excel)
+              Importar desde CSV / Excel
             </DialogTitle>
             <DialogDescription>
-              Subí una planilla guardada como CSV (coma o punto y coma). Los productos con el mismo
-              código de barras se actualizan automáticamente.
+              Podés cargar productos completos o subir una planilla rápida solo con códigos de
+              barras y stock.
             </DialogDescription>
           </DialogHeader>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={() => {
+                setMode('catalog');
+                setError(null);
+              }}
+              size="sm"
+              type="button"
+              variant={mode === 'catalog' ? 'default' : 'outline'}
+            >
+              Catálogo completo
+            </Button>
+            <Button
+              onClick={() => {
+                setMode('stock');
+                setError(null);
+              }}
+              size="sm"
+              type="button"
+              variant={mode === 'stock' ? 'default' : 'outline'}
+            >
+              Solo actualizar stock
+            </Button>
+          </div>
 
           <div className="flex flex-wrap gap-2">
             <Button onClick={downloadTemplate} size="sm" type="button" variant="outline">
               <Download className="size-4" />
-              Descargar plantilla
+              {mode === 'catalog' ? 'Descargar plantilla catálogo' : 'Descargar plantilla stock'}
             </Button>
             <a
               className={buttonVariants({ size: 'sm', variant: 'outline' })}
-              href="/api/catalog/export"
+              download
+              href={
+                mode === 'catalog'
+                  ? '/api/catalog/export?preset=completo'
+                  : '/api/catalog/export?preset=stock'
+              }
             >
               <Download className="size-4" />
-              Exportar catálogo actual
+              {mode === 'catalog' ? 'Exportar catálogo actual' : 'Exportar planilla de stock'}
             </a>
           </div>
 
@@ -129,23 +203,29 @@ export function CsvImportDialog() {
                 setError(null);
                 setCsvText(e.target.value);
               }}
-              placeholder="O pegá aquí el contenido CSV (encabezado: nombre,codigo_barras,categoria,precio_compra,precio_venta,stock,stock_minimo,unidad,venta_rapida)"
+              placeholder={
+                mode === 'catalog'
+                  ? 'O pegá aquí el CSV (nombre,codigo_barras,categoria,precio_compra,precio_venta,stock,stock_minimo,unidad,venta_rapida)'
+                  : 'O pegá aquí el CSV de stock (codigo_barras,stock  o  codigo_barras,ajuste para sumar/restar)'
+              }
               rows={5}
               value={csvText}
             />
           </div>
 
-          {parsed ? (
+          {csvText.trim() ? (
             <div className="space-y-2 rounded-[10px] border border-border bg-paper p-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{parsed.rows.length} productos válidos</Badge>
-                {parsed.errors.length > 0 ? (
-                  <Badge variant="destructive">{parsed.errors.length} errores</Badge>
+                <Badge variant="secondary">
+                  {validCount} {mode === 'catalog' ? 'productos válidos' : 'ajustes válidos'}
+                </Badge>
+                {parseErrors.length > 0 ? (
+                  <Badge variant="destructive">{parseErrors.length} errores</Badge>
                 ) : null}
               </div>
-              {parsed.errors.length > 0 ? (
+              {parseErrors.length > 0 ? (
                 <ul className="max-h-24 list-disc space-y-0.5 overflow-y-auto pl-4 text-destructive">
-                  {parsed.errors.slice(0, 8).map((err, idx) => (
+                  {parseErrors.slice(0, 8).map((err, idx) => (
                     <li key={`${err.line}-${idx}`}>
                       Línea {err.line}: {err.message}
                     </li>
@@ -167,13 +247,15 @@ export function CsvImportDialog() {
               Cerrar
             </Button>
             <Button
-              disabled={!parsed || parsed.rows.length === 0 || isPending}
+              disabled={validCount === 0 || isPending}
               onClick={handleImport}
               type="button"
             >
               {isPending
                 ? 'Importando...'
-                : `Importar ${parsed?.rows.length ?? 0} productos`}
+                : mode === 'catalog'
+                  ? `Importar ${validCount} productos`
+                  : `Actualizar stock de ${validCount} filas`}
             </Button>
           </div>
         </DialogContent>

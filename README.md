@@ -26,13 +26,15 @@ docker compose up --build
 
 La app queda disponible en [http://localhost:3000](http://localhost:3000) (y el healthcheck en `/api/health`).
 
-### 3. Modo desarrollo (hot reload + login mock)
+### 3. Modo desarrollo optimizado (sin hot reload + login mock)
 
-Levanta la misma infraestructura de base de datos, aplica las migraciones y monta el código fuente con hot reload y `MOCK_AUTH=true`:
+Levanta la misma infraestructura de base de datos, aplica las migraciones y corre el build compilado standalone (`node server.js`, rendimiento equivalente a producción, sin watcher ni hot reload) con `MOCK_AUTH=true`:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
+
+Cuando hagas cambios en el código, reconstruí el servicio `app` con el mismo comando (Docker cachea `node_modules`). Si en algún momento necesitás hot reload, usá `npm run dev` en local (sección "Desarrollo local sin Docker").
 
 ### 4. Cargar datos de demostración (opcional)
 

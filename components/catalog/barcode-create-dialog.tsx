@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
 import { createProduct } from '@/app/actions/catalog-admin';
+import { ProductImageField } from '@/components/catalog/product-image-field';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ export function CreateProductDialog({
   const [open, setOpen] = useState(false);
   const [barcode, setBarcode] = useState('');
   const [name, setName] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
   const [lookupHint, setLookupHint] = useState<string | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
 
@@ -43,9 +45,11 @@ export function CreateProductDialog({
         name?: string;
         brand?: string | null;
         categoryHint?: string | null;
+        imageUrl?: string | null;
       };
       if (data.found && data.name) {
         setName(data.name);
+        if (data.imageUrl) setImageUrl(data.imageUrl);
         const extras = [data.brand, data.categoryHint].filter(Boolean).join(' · ');
         setLookupHint(
           extras ? `Ficha completada automáticamente (${extras}).` : 'Ficha completada.',
@@ -67,6 +71,7 @@ export function CreateProductDialog({
         if (!next) {
           setBarcode('');
           setName('');
+          setImageUrl('');
           setLookupHint(null);
         }
       }}
@@ -77,7 +82,7 @@ export function CreateProductDialog({
         Nuevo producto
       </Button>
 
-      <DialogContent className="max-w-xl p-5 sm:max-w-xl sm:p-6">
+      <DialogContent className="max-h-[90svh] max-w-xl overflow-y-auto p-5 sm:max-w-xl sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-2xl font-black tracking-[-0.03em]">
             Nuevo producto
@@ -134,6 +139,13 @@ export function CreateProductDialog({
               value={name}
             />
           </div>
+
+          <ProductImageField
+            alt={name || 'Nuevo producto'}
+            id="new-product-image"
+            onChange={setImageUrl}
+            value={imageUrl}
+          />
 
           <div className="grid grid-cols-2 gap-3">
             <TextField label="Precio de compra" name="purchasePrice" placeholder="0,00" />

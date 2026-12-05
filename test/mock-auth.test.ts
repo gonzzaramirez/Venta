@@ -5,6 +5,10 @@ import { isMockAuthEnabled, mockAuthorize } from '../auth';
 
 test('mock gate is development-only and opt-in', () => {
   assert.equal(isMockAuthEnabled({ MOCK_AUTH: 'true', NODE_ENV: 'development' }), true);
+  assert.equal(
+    isMockAuthEnabled({ MOCK_AUTH: 'true', NODE_ENV: 'production', APP_ENV: 'development' }),
+    true,
+  );
   assert.equal(isMockAuthEnabled({ MOCK_AUTH: 'true', NODE_ENV: 'production' }), false);
   assert.equal(isMockAuthEnabled({ MOCK_AUTH: 'false', NODE_ENV: 'development' }), false);
   assert.equal(isMockAuthEnabled({ MOCK_AUTH: undefined, NODE_ENV: 'development' }), false);

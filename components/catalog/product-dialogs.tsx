@@ -8,6 +8,7 @@ import {
   type ProductBatchSummary,
   type ProductPresentationSummary,
 } from '@/components/catalog/inventory-extras-dialog';
+import { ProductImageField } from '@/components/catalog/product-image-field';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { Button } from '@/components/ui/button';
@@ -46,6 +47,7 @@ export type ProductDialogRow = {
   purchasePriceCents: number;
   salePriceCents: number;
   quickSale: boolean;
+  imageUrl?: string | null;
   batchStrategy?: 'fifo' | 'fefo';
   batches?: ProductBatchSummary[];
   presentations?: ProductPresentationSummary[];
@@ -85,7 +87,7 @@ export function EditProductDialog({
 }) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-w-2xl p-5 sm:max-w-2xl sm:p-6">
+      <DialogContent className="max-h-[90svh] max-w-2xl overflow-y-auto p-5 sm:max-w-2xl sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-2xl font-black tracking-[-0.03em]">
             Editar producto
@@ -109,6 +111,11 @@ export function EditProductDialog({
             label="Código de barras"
             name="barcode"
             placeholder="7791234567890"
+          />
+          <ProductImageField
+            alt={product.name}
+            defaultValue={product.imageUrl ?? ''}
+            id={`edit-product-image-${product.id}`}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField

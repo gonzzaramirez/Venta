@@ -22,6 +22,7 @@ export async function loadPosCatalog(tenantId: string): Promise<PosProduct[]> {
           trackStock: products.trackStock,
           quickSale: products.quickSale,
           categoryName: categories.name,
+          imageUrl: products.imageUrl,
         })
         .from(products)
         .leftJoin(categories, eq(products.categoryId, categories.id))
@@ -77,6 +78,7 @@ export async function loadPosCatalog(tenantId: string): Promise<PosProduct[]> {
       trackStock: base.trackStock,
       quickSale: base.quickSale,
       categoryName: base.categoryName,
+      imageUrl: base.imageUrl,
     });
   }
 

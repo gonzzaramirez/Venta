@@ -13,6 +13,7 @@ export type PosProduct = {
   trackStock: boolean;
   quickSale: boolean;
   categoryName: string | null;
+  imageUrl?: string | null;
 };
 
 export function isFractionalUnit(unit: ProductUnit): boolean {

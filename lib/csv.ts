@@ -263,3 +263,212 @@ export function serializeCatalogCsv(rows: CatalogCsvRow[]): string {
   ];
   return `\uFEFF${lines.join('\n')}\n`;
 }
+
+export type CatalogExportPreset = 'completo' | 'venta' | 'compra' | 'stock';
+
+export function serializeSaleListCsv(
+  rows: Array<{
+    barcode: string | null;
+    name: string;
+    categoryName: string | null;
+    salePriceCents: number;
+    stockQuantity: number;
+    unit: ProductUnit;
+  }>,
+): string {
+  const headers = ['codigo_barras', 'nombre', 'categoria', 'precio_venta', 'stock', 'unidad'];
+  const lines = [
+    headers.join(','),
+    ...rows.map((row) =>
+      [
+        escapeCsvCell(row.barcode ?? ''),
+        escapeCsvCell(row.name),
+        escapeCsvCell(row.categoryName ?? ''),
+        escapeCsvCell((row.salePriceCents / 100).toFixed(2)),
+        escapeCsvCell(row.stockQuantity),
+        escapeCsvCell(row.unit),
+      ].join(','),
+    ),
+  ];
+  return `\uFEFF${lines.join('\n')}\n`;
+}
+
+export function serializePurchaseListCsv(
+  rows: Array<{
+    barcode: string | null;
+    name: string;
+    categoryName: string | null;
+    purchasePriceCents: number;
+    stockQuantity: number;
+    minStockQuantity: number;
+    unit: ProductUnit;
+  }>,
+): string {
+  const headers = [
+    'codigo_barras',
+    'nombre',
+    'categoria',
+    'precio_compra',
+    'stock',
+    'stock_minimo',
+    'sugerido_pedir',
+    'unidad',
+  ];
+  const lines = [
+    headers.join(','),
+    ...rows.map((row) => {
+      const deficit = Math.max(0, row.minStockQuantity - row.stockQuantity);
+      const suggested =
+        deficit > 0
+          ? Math.round(deficit * 1000) / 1000
+          : row.stockQuantity <= row.minStockQuantity && row.minStockQuantity > 0
+            ? row.minStockQuantity
+            : 0;
+      return [
+        escapeCsvCell(row.barcode ?? ''),
+        escapeCsvCell(row.name),
+        escapeCsvCell(row.categoryName ?? ''),
+        escapeCsvCell((row.purchasePriceCents / 100).toFixed(2)),
+        escapeCsvCell(row.stockQuantity),
+        escapeCsvCell(row.minStockQuantity),
+        escapeCsvCell(suggested),
+        escapeCsvCell(row.unit),
+      ].join(',');
+    }),
+  ];
+  return `\uFEFF${lines.join('\n')}\n`;
+}
+
+export function serializeStockCsv(
+  rows: Array<{
+    barcode: string | null;
+    name: string;
+    stockQuantity: number;
+    minStockQuantity: number;
+    unit: ProductUnit;
+  }>,
+): string {
+  const headers = ['codigo_barras', 'nombre', 'stock', 'stock_minimo', 'unidad'];
+  const lines = [
+    headers.join(','),
+    ...rows.map((row) =>
+      [
+        escapeCsvCell(row.barcode ?? ''),
+        escapeCsvCell(row.name),
+        escapeCsvCell(row.stockQuantity),
+        escapeCsvCell(row.minStockQuantity),
+        escapeCsvCell(row.unit),
+      ].join(','),
+    ),
+  ];
+  return `\uFEFF${lines.join('\n')}\n`;
+}
+
+export type StockCsvRow = {
+  barcode: string;
+  mode: 'absolute' | 'delta';
+  quantity: number;
+  minStockQuantity: number | null;
+};
+
+export type StockCsvParseResult = {
+  rows: StockCsvRow[];
+  errors: Array<{ line: number; message: string }>;
+};
+
+export const STOCK_CSV_TEMPLATE = `\uFEFFcodigo_barras,nombre,stock,stock_minimo
+7790895000997,"Coca-Cola 500 ml",24,6
+7790070507105,"Yerba Mate Taragüi 500 g",12,4
+`;
+
+export function parseStockCsv(text: string): StockCsvParseResult {
+  const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
+  const delimiter = detectDelimiter(firstLine);
+  const matrix = parseCsvLines(text, delimiter);
+
+  if (matrix.length < 2) {
+    return {
+      rows: [],
+      errors: [{ line: 1, message: 'El archivo debe incluir encabezado y al menos una fila.' }],
+    };
+  }
+
+  const headerIndex = new Map<string, number>();
+  matrix[0].forEach((col, index) => {
+    headerIndex.set(normalizeHeader(col), index);
+  });
+
+  const col = (aliases: string[]) => {
+    for (const alias of aliases) {
+      const idx = headerIndex.get(alias);
+      if (idx !== undefined) return idx;
+    }
+    return -1;
+  };
+
+  const barcodeIdx = col(['codigo_barras', 'codigo', 'barcode', 'ean', 'gtin']);
+  const deltaIdx = col(['ajuste', 'delta', 'ingreso', 'cantidad_a_sumar', 'sumar']);
+  const stockIdx = col(['stock', 'cantidad', 'stock_final', 'quantity']);
+  const minStockIdx = col(['stock_minimo', 'minimo', 'min_stock']);
+
+  if (barcodeIdx === -1 || (stockIdx === -1 && deltaIdx === -1)) {
+    return {
+      rows: [],
+      errors: [
+        {
+          line: 1,
+          message: 'Faltan columnas obligatorias: "codigo_barras" y "stock" (o "ajuste").',
+        },
+      ],
+    };
+  }
+
+  const mode: 'absolute' | 'delta' = deltaIdx >= 0 ? 'delta' : 'absolute';
+  const valueIdx = deltaIdx >= 0 ? deltaIdx : stockIdx;
+  const rows: StockCsvRow[] = [];
+  const errors: Array<{ line: number; message: string }> = [];
+
+  for (let i = 1; i < matrix.length; i++) {
+    const record = matrix[i];
+    const line = i + 1;
+    const barcode = (record[barcodeIdx] ?? '').trim();
+    if (!barcode) {
+      errors.push({ line, message: 'Código de barras vacío.' });
+      continue;
+    }
+    if (barcode.length > 64) {
+      errors.push({ line, message: 'Código de barras demasiado largo.' });
+      continue;
+    }
+
+    const rawVal = (record[valueIdx] ?? '').trim();
+    if (!rawVal) {
+      errors.push({ line, message: `Cantidad vacía para código ${barcode}.` });
+      continue;
+    }
+    const quantity = parseNumber(rawVal);
+    if (quantity === null || (mode === 'absolute' && quantity < 0)) {
+      errors.push({ line, message: `Cantidad inválida para código ${barcode}.` });
+      continue;
+    }
+
+    let minStockQuantity: number | null = null;
+    if (minStockIdx >= 0 && (record[minStockIdx] ?? '').trim() !== '') {
+      const parsedMin = parseNumber(record[minStockIdx]);
+      if (parsedMin === null || parsedMin < 0) {
+        errors.push({ line, message: `Stock mínimo inválido para código ${barcode}.` });
+        continue;
+      }
+      minStockQuantity = Math.round(parsedMin * 1000) / 1000;
+    }
+
+    rows.push({
+      barcode,
+      mode,
+      quantity: Math.round(quantity * 1000) / 1000,
+      minStockQuantity,
+    });
+  }
+
+  return { rows, errors };
+}

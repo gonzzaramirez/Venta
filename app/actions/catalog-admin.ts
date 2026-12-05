@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
 import { auditLog, categories, products, stockMovements } from '@/db/schema';
 import { requireActionContext } from '@/lib/auth-context';
+import { sanitizeProductImageUrl } from '@/lib/product-image';
 
 const PRODUCT_UNITS = ['unit', 'kg', 'gram', 'liter'] as const;
 type ProductUnit = (typeof PRODUCT_UNITS)[number];
@@ -194,6 +195,7 @@ export async function createProduct(formData: FormData) {
   const stockQuantity = toQuantity(formData.get('quantity'), 'El stock');
   const unit = readUnit(formData.get('unit'));
   const quickSale = formData.get('quickSale') === 'on';
+  const imageUrl = sanitizeProductImageUrl(formData.get('imageUrl'));
 
   await withTenant(tenantId, async (tx) => {
     if (barcode) {
@@ -226,6 +228,7 @@ export async function createProduct(formData: FormData) {
         stockQuantity: String(stockQuantity),
         unit,
         quickSale,
+        imageUrl,
       })
       .returning({ id: products.id });
 
@@ -240,6 +243,8 @@ export async function createProduct(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  revalidatePath('/ventas');
+  revalidatePath('/ventas/kiosco');
   redirect('/productos');
 }
 
@@ -255,6 +260,8 @@ export async function updateProduct(formData: FormData) {
   const minStockQuantity = toQuantity(formData.get('minStock'), 'El stock mínimo');
   const unit = readUnit(formData.get('unit'));
   const quickSale = formData.get('quickSale') === 'on';
+  const hasImageField = formData.has('imageUrl');
+  const nextImageUrl = hasImageField ? sanitizeProductImageUrl(formData.get('imageUrl')) : undefined;
 
   await withTenant(tenantId, async (tx) => {
     const [current] = await tx
@@ -297,6 +304,9 @@ export async function updateProduct(formData: FormData) {
     if (current.unit !== unit) changed.push('Unidad');
     if (Number(current.minStockQuantity) !== minStockQuantity) changed.push('Stock mínimo');
     if (current.quickSale !== quickSale) changed.push('Venta rápida');
+    if (hasImageField && (current.imageUrl ?? null) !== (nextImageUrl ?? null)) {
+      changed.push('Imagen');
+    }
 
     await tx
       .update(products)
@@ -309,6 +319,7 @@ export async function updateProduct(formData: FormData) {
         minStockQuantity: String(minStockQuantity),
         unit,
         quickSale,
+        ...(hasImageField ? { imageUrl: nextImageUrl ?? null } : {}),
         updatedAt: new Date(),
       })
       .where(and(eq(products.id, id), eq(products.tenantId, tenantId)));
@@ -324,6 +335,8 @@ export async function updateProduct(formData: FormData) {
   });
 
   revalidatePath('/productos');
+  revalidatePath('/ventas');
+  revalidatePath('/ventas/kiosco');
 }
 
 export async function adjustStock(formData: FormData) {
