@@ -1,0 +1,44 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c1ec57d4-c6af-4d56-9e5c-1d04c9f933dd",
+  "prevIds": [
+    "b5e49e00-9f57-4c80-8165-1de229499672"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "audit_log"
+      ],
+      "writes": [
+        "s|fk|public.audit_log.audit_log_user_id_users_id_fkey",
+        "n|fk|public.audit_log.audit_log_user_id_users_id_fkey",
+        "e|fk|public.audit_log.audit_log_user_id_users_id_fkey",
+        "n|con|public.audit_log.audit_log_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.audit_log",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.audit_log.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ],
+      "sqlHash": "2a9421e53853fba1"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "fks\u0000[\"public\",\"audit_log\",\"audit_log_user_id_users_id_fkey\"]",
+      "set": {
+        "onDelete": "SET NULL"
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "52b5b997-4994-4719-a40a-be26fbf9b443",
+  "prevIds": [
+    "c1ec57d4-c6af-4d56-9e5c-1d04c9f933dd"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sale_items",
+        "unit_cost_cents"
+      ],
+      "writes": [
+        "s|col|public.sale_items.unit_cost_cents",
+        "n|col|public.sale_items.unit_cost_cents",
+        "e|col|public.sale_items.unit_cost_cents"
+      ],
+      "reads": [
+        "n|tbl|public.sale_items",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sale_items",
+        "name": "unit_cost_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

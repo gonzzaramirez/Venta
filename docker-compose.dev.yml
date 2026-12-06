@@ -1,0 +1,10 @@
+services:
+  app:
+    build:
+      context: .
+      target: runner
+    environment:
+      NODE_ENV: production
+      APP_ENV: development
+      MOCK_AUTH: ${MOCK_AUTH:-true}
+      INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:-venta-dev-only-encryption-secret}

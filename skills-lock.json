@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "animate-ui": {
+      "source": "imskyleen/animate-ui",
+      "commit": "a8782891b34d92d9fdfbbecfb5f3ae735d84644b",
+      "sourceType": "github",
+      "skillPath": "skills/animate-ui/SKILL.md",
+      "computedHash": "710bd3633fad70b19a4071744d6f677354ffdc28e44f1a1b633f5dcb8447608e"
+    },
     "cult-ui": {
       "source": "Tekkiiiii/the-agency",
       "commit": "36b8ed35080d8707bd17a21ad7dc45c66ef3d962",
