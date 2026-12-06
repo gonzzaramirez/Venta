@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   AR_STARTER_CATALOG,
+  DEFAULT_ALL_SOURCES,
   mergeAndRankCatalogEntries,
   normalizeBarcode,
   normalizeOpenFactsProduct,
+  parseCatalogSources,
   parseGlobalCatalogCsv,
 } from '../lib/global-catalog';
 
@@ -82,6 +84,26 @@ test('normalizeOpenFactsProduct normalizes image, quantity and Argentine barcode
   });
 
   assert.equal(normalizeOpenFactsProduct({ code: '123', product_name: 'Bad' }, 'openfoodfacts'), null);
+
+  const searchALicious = normalizeOpenFactsProduct(
+    {
+      code: '7798067630041',
+      product_name: 'Yerba Mate con Menta',
+      brands: ['Dob Arriegui'],
+      quantity: '500 grs',
+      categories: ['es:Yerba Mate', 'Bebidas'],
+      image_url: 'https://images.openfoodfacts.org/yerba.jpg',
+    },
+    'openfoodfacts_ar',
+  );
+  assert.deepEqual(searchALicious, {
+    barcode: '7798067630041',
+    name: 'Yerba Mate con Menta 500 grs',
+    brand: 'Dob Arriegui',
+    categoryHint: 'Yerba Mate',
+    imageUrl: 'https://images.openfoodfacts.org/yerba.jpg',
+    source: 'openfoodfacts_ar',
+  });
 });
 
 test('mergeAndRankCatalogEntries deduplicates barcodes, preserves images and ranks AR photos first', () => {
@@ -131,4 +153,20 @@ test('mergeAndRankCatalogEntries deduplicates barcodes, preserves images and ran
   assert.equal(merged[0].brand, 'Coca-Cola');
   assert.equal(merged[1].barcode, '3017620422003');
   assert.equal(merged[2].barcode, '7790070507105');
+});
+
+test('parseCatalogSources resolves single, multi, default and legacy source filters', () => {
+  assert.deepEqual(parseCatalogSources(null), DEFAULT_ALL_SOURCES);
+  assert.deepEqual(parseCatalogSources('all'), DEFAULT_ALL_SOURCES);
+  assert.deepEqual(parseCatalogSources('openbeautyfacts'), ['openbeautyfacts']);
+  assert.deepEqual(parseCatalogSources('openfoodfacts_ar,openproductsfacts,local'), [
+    'openfoodfacts_ar',
+    'openproductsfacts',
+    'local',
+  ]);
+  assert.deepEqual(parseCatalogSources('food,beauty,invalid_source'), [
+    'openfoodfacts_ar',
+    'openbeautyfacts',
+  ]);
+  assert.deepEqual(parseCatalogSources('unknown_only'), DEFAULT_ALL_SOURCES);
 });

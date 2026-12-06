@@ -4,8 +4,8 @@ import { db } from '@/db';
 import { globalBarcodes } from '@/db/schema';
 import {
   AR_STARTER_CATALOG,
+  type CatalogSourceId,
   type GlobalCatalogEntry,
-  type OnlineSearchScope,
   type RawOpenFactsProduct,
   mergeAndRankCatalogEntries,
   normalizeBarcode,
@@ -22,8 +22,12 @@ export type BarcodeLookupHit = {
 };
 
 const OPEN_FACTS_FIELDS =
-  'code,product_name,product_name_es,brands,quantity,categories,image_front_small_url,image_front_url';
+  'code,product_name,product_name_es,brands,quantity,categories,image_front_small_url,image_front_url,image_url';
 const USER_AGENT = 'VentaPOS/1.0 (https://venta.local)';
+
+export function isGs1Configured(): boolean {
+  return Boolean(process.env.GS1_API_URL?.trim() && process.env.GS1_API_KEY?.trim());
+}
 
 /**
  * Seeds the small starter catalog only when invoked explicitly (e.g. CLI script).
@@ -183,6 +187,48 @@ async function lookupOpenFactsHost(
   }
 }
 
+async function searchOpenFoodFactsFast(options: {
+  query: string;
+  argentinaOnly: boolean;
+  source: string;
+  page: number;
+  pageSize: number;
+}): Promise<{ items: GlobalCatalogEntry[]; hasMore: boolean }> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5500);
+    const terms: string[] = [];
+    if (options.query.trim()) terms.push(options.query.trim());
+    if (options.argentinaOnly) terms.push('countries_tags:"en:argentina"');
+    const qParam = terms.join(' ');
+    const url =
+      `https://search.openfoodfacts.org/search?q=${encodeURIComponent(qParam)}` +
+      `&page=${options.page}&page_size=${options.pageSize}` +
+      `&fields=${OPEN_FACTS_FIELDS}`;
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+    });
+    clearTimeout(timeout);
+    if (!response.ok) return { items: [], hasMore: false };
+
+    const payload = (await response.json()) as {
+      count?: number;
+      hits?: RawOpenFactsProduct[];
+    };
+    const items = (payload.hits ?? [])
+      .map((hit) => normalizeOpenFactsProduct(hit, options.source))
+      .filter((entry): entry is GlobalCatalogEntry => entry !== null);
+    const totalCount = Number(payload.count ?? 0);
+    return {
+      items,
+      hasMore: totalCount > options.page * options.pageSize,
+    };
+  } catch {
+    return { items: [], hasMore: false };
+  }
+}
+
 async function searchOpenFactsText(
   host: string,
   source: string,
@@ -192,7 +238,7 @@ async function searchOpenFactsText(
 ): Promise<{ items: GlobalCatalogEntry[]; hasMore: boolean }> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6500);
+    const timeout = setTimeout(() => controller.abort(), 9000);
     const url =
       `https://${host}/cgi/search.pl?search_terms=${encodeURIComponent(query)}` +
       `&search_simple=1&action=process&json=1&page=${page}&page_size=${pageSize}` +
@@ -206,7 +252,6 @@ async function searchOpenFactsText(
 
     const payload = (await response.json()) as {
       count?: number;
-      page_count?: number;
       products?: RawOpenFactsProduct[];
     };
     const items = (payload.products ?? [])
@@ -222,17 +267,19 @@ async function searchOpenFactsText(
   }
 }
 
-async function fetchPopularArgentinaProducts(
+async function fetchPopularOpenFacts(
   host: string,
   source: string,
+  countryFilter: string | null,
   page: number,
   pageSize: number,
 ): Promise<{ items: GlobalCatalogEntry[]; hasMore: boolean }> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6500);
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    const countryParam = countryFilter ? `countries_tags_en=${encodeURIComponent(countryFilter)}&` : '';
     const url =
-      `https://${host}/api/v2/search?countries_tags_en=argentina&sort_by=unique_scans_n` +
+      `https://${host}/api/v2/search?${countryParam}sort_by=unique_scans_n` +
       `&page=${page}&page_size=${pageSize}&fields=${OPEN_FACTS_FIELDS}`;
     const response = await fetch(url, {
       signal: controller.signal,
@@ -259,95 +306,210 @@ async function fetchPopularArgentinaProducts(
 }
 
 /**
- * Live online product search across Open Food Facts Argentina, Open Beauty Facts,
- * Open Products Facts, and optional GS1 Argentina (for exact barcode scans).
+ * Looks up a specific barcode strictly across the requested online sources.
+ */
+async function lookupBarcodeInOnlineSources(
+  code: string,
+  sources: CatalogSourceId[],
+): Promise<GlobalCatalogEntry[]> {
+  const lookups: Array<Promise<BarcodeLookupHit | null>> = [];
+
+  if (sources.includes('gs1_ar')) {
+    lookups.push(lookupGs1Argentina(code));
+  }
+  if (sources.includes('openfoodfacts_ar') || sources.includes('openfoodfacts_world')) {
+    const sourceTag = sources.includes('openfoodfacts_ar')
+      ? 'openfoodfacts_ar'
+      : 'openfoodfacts_world';
+    lookups.push(lookupOpenFactsHost('world.openfoodfacts.org', sourceTag, code));
+  }
+  if (sources.includes('openbeautyfacts')) {
+    lookups.push(lookupOpenFactsHost('world.openbeautyfacts.org', 'openbeautyfacts', code));
+  }
+  if (sources.includes('openproductsfacts')) {
+    lookups.push(lookupOpenFactsHost('world.openproductsfacts.org', 'openproductsfacts', code));
+  }
+
+  const hits = (await Promise.all(lookups)).filter((hit): hit is BarcodeLookupHit => hit !== null);
+  const merged = mergeAndRankCatalogEntries([hits]);
+  await cacheGlobalCatalogEntries(merged);
+  return merged;
+}
+
+/**
+ * Live online product search strictly honoring the user's chosen `sources`.
  */
 export async function searchOnlineCatalog(options: {
   query: string;
-  scope: OnlineSearchScope;
+  sources: CatalogSourceId[];
   page?: number;
   pageSize?: number;
 }): Promise<{ items: GlobalCatalogEntry[]; hasMore: boolean }> {
   const query = options.query.trim();
   const page = Math.max(1, options.page ?? 1);
   const pageSize = Math.min(30, Math.max(6, options.pageSize ?? 24));
-  const scope = options.scope;
+  const onlineSources = options.sources.filter((s) => s !== 'local');
 
-  if (scope === 'local') {
+  if (onlineSources.length === 0) {
     return { items: [], hasMore: false };
   }
 
-  // Exact barcode lookup path (instant across GS1 + Open Food/Beauty/Products Facts).
+  // Exact barcode lookup path across the selected sources.
   const maybeBarcode = normalizeBarcode(query);
   if (maybeBarcode && query.replace(/[^0-9]/g, '').length === query.replace(/[\s-]/g, '').length) {
-    const hit = await lookupGlobalBarcode(maybeBarcode, { requireImage: true });
+    const items = await lookupBarcodeInOnlineSources(maybeBarcode, onlineSources);
+    return { items, hasMore: false };
+  }
+
+  const isMulti = onlineSources.length > 1;
+
+  // Empty query: show popular products WITH photos from the selected source(s).
+  if (!query) {
+    const popularRequests: Array<Promise<{ items: GlobalCatalogEntry[]; hasMore: boolean }>> = [];
+
+    if (onlineSources.includes('openfoodfacts_ar')) {
+      popularRequests.push(
+        searchOpenFoodFactsFast({
+          query: '',
+          argentinaOnly: true,
+          source: 'openfoodfacts_ar',
+          page,
+          pageSize,
+        }).then((res) =>
+          res.items.length > 0
+            ? res
+            : fetchPopularOpenFacts(
+                'world.openfoodfacts.org',
+                'openfoodfacts_ar',
+                'argentina',
+                page,
+                pageSize,
+              ),
+        ),
+      );
+    } else if (onlineSources.includes('openfoodfacts_world')) {
+      popularRequests.push(
+        searchOpenFoodFactsFast({
+          query: '',
+          argentinaOnly: false,
+          source: 'openfoodfacts_world',
+          page,
+          pageSize,
+        }).then((res) =>
+          res.items.length > 0
+            ? res
+            : fetchPopularOpenFacts('world.openfoodfacts.org', 'openfoodfacts_world', null, page, pageSize),
+        ),
+      );
+    } else if (onlineSources.includes('openbeautyfacts')) {
+      popularRequests.push(
+        fetchPopularOpenFacts('world.openbeautyfacts.org', 'openbeautyfacts', null, page, pageSize),
+      );
+    } else if (onlineSources.includes('openproductsfacts')) {
+      popularRequests.push(
+        fetchPopularOpenFacts('world.openproductsfacts.org', 'openproductsfacts', null, page, pageSize),
+      );
+    }
+
+    if (popularRequests.length === 0) {
+      return { items: [], hasMore: false };
+    }
+
+    const settled = await Promise.all(popularRequests);
+    const merged = mergeAndRankCatalogEntries(settled.map((s) => s.items));
+    await cacheGlobalCatalogEntries(merged);
     return {
-      items: hit ? [hit] : [],
-      hasMore: false,
+      items: merged,
+      hasMore: settled.some((s) => s.hasMore),
     };
   }
 
-  // Empty query: show popular real Argentine products WITH photos from Open Food Facts AR.
-  if (!query) {
-    const host =
-      scope === 'beauty'
-        ? 'world.openbeautyfacts.org'
-        : scope === 'general'
-          ? 'world.openproductsfacts.org'
-          : 'world.openfoodfacts.org';
-    const source =
-      scope === 'beauty'
-        ? 'openbeautyfacts'
-        : scope === 'general'
-          ? 'openproductsfacts'
-          : 'openfoodfacts';
-
-    const popular = await fetchPopularArgentinaProducts(host, source, page, pageSize);
-    const ranked = mergeAndRankCatalogEntries([popular.items]);
-    await cacheGlobalCatalogEntries(ranked);
-    return { items: ranked, hasMore: popular.hasMore };
-  }
-
-  // Live text search on the selected open databases.
+  // Live text search on the explicitly chosen sources.
   const requests: Array<Promise<{ items: GlobalCatalogEntry[]; hasMore: boolean }>> = [];
-  if (scope === 'all' || scope === 'food') {
-    requests.push(searchOpenFactsText('ar.openfoodfacts.org', 'openfoodfacts', query, page, pageSize));
+  const offArIndex = onlineSources.includes('openfoodfacts_ar') ? requests.length : -1;
+
+  if (onlineSources.includes('openfoodfacts_ar')) {
+    requests.push(
+      searchOpenFoodFactsFast({
+        query,
+        argentinaOnly: true,
+        source: 'openfoodfacts_ar',
+        page,
+        pageSize,
+      }).then((res) =>
+        res.items.length > 0
+          ? res
+          : searchOpenFactsText('ar.openfoodfacts.org', 'openfoodfacts_ar', query, page, pageSize),
+      ),
+    );
   }
-  if (scope === 'all' || scope === 'beauty') {
+  if (onlineSources.includes('openfoodfacts_world')) {
+    requests.push(
+      searchOpenFoodFactsFast({
+        query,
+        argentinaOnly: false,
+        source: 'openfoodfacts_world',
+        page,
+        pageSize: isMulti ? 12 : pageSize,
+      }).then((res) =>
+        res.items.length > 0
+          ? res
+          : searchOpenFactsText(
+              'world.openfoodfacts.org',
+              'openfoodfacts_world',
+              query,
+              page,
+              isMulti ? 12 : pageSize,
+            ),
+      ),
+    );
+  }
+  if (onlineSources.includes('openbeautyfacts')) {
     requests.push(
       searchOpenFactsText(
         'world.openbeautyfacts.org',
         'openbeautyfacts',
         query,
         page,
-        scope === 'all' ? 8 : pageSize,
+        isMulti ? 8 : pageSize,
       ),
     );
   }
-  if (scope === 'all' || scope === 'general') {
+  if (onlineSources.includes('openproductsfacts')) {
     requests.push(
       searchOpenFactsText(
         'world.openproductsfacts.org',
         'openproductsfacts',
         query,
         page,
-        scope === 'all' ? 8 : pageSize,
+        isMulti ? 8 : pageSize,
       ),
     );
+  }
+
+  if (requests.length === 0) {
+    return { items: [], hasMore: false };
   }
 
   const settled = await Promise.all(requests);
   const lists = settled.map((s) => s.items);
   let hasMore = settled.some((s) => s.hasMore);
 
-  // If `ar.openfoodfacts.org` returned very few hits on page 1, widen to `world.openfoodfacts.org`.
-  if ((scope === 'all' || scope === 'food') && page === 1 && (settled[0]?.items.length ?? 0) < 4) {
+  // When searching in multi-source mode and ar.openfoodfacts returned < 4 results on page 1,
+  // widen to world.openfoodfacts unless the user explicitly chose openfoodfacts_world already.
+  if (
+    isMulti &&
+    offArIndex >= 0 &&
+    !onlineSources.includes('openfoodfacts_world') &&
+    page === 1 &&
+    (settled[offArIndex]?.items.length ?? 0) < 4
+  ) {
     const wider = await searchOpenFactsText(
       'world.openfoodfacts.org',
-      'openfoodfacts',
+      'openfoodfacts_world',
       query,
       1,
-      16,
+      14,
     );
     lists.push(wider.items);
     hasMore = hasMore || wider.hasMore;
@@ -390,7 +552,7 @@ export async function lookupGlobalBarcode(
 
   const external =
     (await lookupGs1Argentina(code)) ??
-    (await lookupOpenFactsHost('world.openfoodfacts.org', 'openfoodfacts', code)) ??
+    (await lookupOpenFactsHost('world.openfoodfacts.org', 'openfoodfacts_ar', code)) ??
     (await lookupOpenFactsHost('world.openbeautyfacts.org', 'openbeautyfacts', code)) ??
     (await lookupOpenFactsHost('world.openproductsfacts.org', 'openproductsfacts', code));
 

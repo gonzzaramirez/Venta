@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   Check,
+  Database,
   Globe,
+  Info,
   Loader2,
   Plus,
   Search,
@@ -28,7 +30,11 @@ import {
 } from '@/components/ui/dialog';
 import { gooeyToast } from '@/components/ui/goey-toaster';
 import { Input } from '@/components/ui/input';
-import type { OnlineSearchScope } from '@/lib/global-catalog';
+import {
+  CATALOG_SOURCES,
+  type CatalogSourceId,
+  type CatalogSourceSelection,
+} from '@/lib/global-catalog';
 
 type OnlineCatalogItem = {
   barcode: string;
@@ -46,14 +52,6 @@ type DraftValues = {
   stock: string;
 };
 
-const SCOPES: Array<{ value: OnlineSearchScope; label: string }> = [
-  { value: 'all', label: 'Todos (AR)' },
-  { value: 'food', label: 'Alimentos y Bebidas' },
-  { value: 'beauty', label: 'Perfumería' },
-  { value: 'general', label: 'Limpieza / Otros' },
-  { value: 'local', label: 'Base guardada' },
-];
-
 const QUICK_SEARCHES = [
   'Coca-Cola',
   'Yerba',
@@ -67,6 +65,8 @@ const QUICK_SEARCHES = [
 
 const sourceLabel: Record<string, string> = {
   openfoodfacts: 'Open Food Facts',
+  openfoodfacts_ar: 'Open Food Facts AR',
+  openfoodfacts_world: 'Open Food Facts Global',
   openbeautyfacts: 'Open Beauty Facts',
   openproductsfacts: 'Open Products Facts',
   gs1_ar: 'GS1 Argentina',
@@ -87,10 +87,18 @@ export function GlobalCatalogDialog() {
   const [open, setOpen] = useState(false);
   const [inputQuery, setInputQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
-  const [scope, setScope] = useState<OnlineSearchScope>('all');
+  const [selectedSource, setSelectedSource] = useState<CatalogSourceSelection>('all');
+  const [multiMode, setMultiMode] = useState(false);
+  const [selectedMulti, setSelectedMulti] = useState<CatalogSourceId[]>([
+    'openfoodfacts_ar',
+    'openbeautyfacts',
+    'openproductsfacts',
+  ]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [offlineFallback, setOfflineFallback] = useState(false);
+  const [gs1Configured, setGs1Configured] = useState<boolean | null>(null);
+  const [sourceCounts, setSourceCounts] = useState<Record<string, number>>({});
   const [items, setItems] = useState<OnlineCatalogItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -100,8 +108,22 @@ export function GlobalCatalogDialog() {
   const [isPending, startTransition] = useTransition();
   const requestIdRef = useRef(0);
 
+  const sourcesQueryParam = useMemo(() => {
+    if (multiMode) {
+      return selectedMulti.length > 0 ? selectedMulti.join(',') : 'all';
+    }
+    return selectedSource;
+  }, [multiMode, selectedMulti, selectedSource]);
+
+  const activeSourceMeta = useMemo(() => {
+    if (multiMode || selectedSource === 'all') return null;
+    return CATALOG_SOURCES.find((s) => s.id === selectedSource) ?? null;
+  }, [multiMode, selectedSource]);
+
+  const isGs1Only = !multiMode && selectedSource === 'gs1_ar';
+
   const runSearch = useCallback(
-    async (q: string, nextScope: OnlineSearchScope, nextPage: number, append: boolean) => {
+    async (q: string, sourcesParam: string, nextPage: number, append: boolean) => {
       const reqId = ++requestIdRef.current;
       if (append) {
         setLoadingMore(true);
@@ -113,7 +135,7 @@ export function GlobalCatalogDialog() {
       try {
         const params = new URLSearchParams();
         if (q.trim()) params.set('q', q.trim());
-        params.set('scope', nextScope);
+        params.set('sources', sourcesParam);
         params.set('page', String(nextPage));
 
         const res = await fetch(`/api/global-catalog?${params.toString()}`);
@@ -129,6 +151,8 @@ export function GlobalCatalogDialog() {
           page: number;
           hasMore: boolean;
           offlineFallback?: boolean;
+          gs1Configured?: boolean;
+          sourceCounts?: Record<string, number>;
         };
 
         const incoming = data.items ?? [];
@@ -141,6 +165,12 @@ export function GlobalCatalogDialog() {
         setPage(data.page ?? nextPage);
         setHasMore(Boolean(data.hasMore));
         setOfflineFallback(Boolean(data.offlineFallback));
+        if (typeof data.gs1Configured === 'boolean') {
+          setGs1Configured(data.gs1Configured);
+        }
+        if (!append) {
+          setSourceCounts(data.sourceCounts ?? {});
+        }
       } catch {
         if (reqId === requestIdRef.current) {
           setError('Sin conexión para buscar productos online.');
@@ -157,17 +187,27 @@ export function GlobalCatalogDialog() {
 
   useEffect(() => {
     if (!open) return;
-    void runSearch(activeQuery, scope, 1, false);
-  }, [open, activeQuery, scope, runSearch]);
+    void runSearch(activeQuery, sourcesQueryParam, 1, false);
+  }, [open, activeQuery, sourcesQueryParam, runSearch]);
 
   const submitSearch = (overrideQuery?: string) => {
     const nextQ = (overrideQuery ?? inputQuery).trim();
     setInputQuery(nextQ);
     if (nextQ === activeQuery) {
-      void runSearch(nextQ, scope, 1, false);
+      void runSearch(nextQ, sourcesQueryParam, 1, false);
     } else {
       setActiveQuery(nextQ);
     }
+  };
+
+  const toggleMultiSource = (id: CatalogSourceId) => {
+    setSelectedMulti((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((item) => item !== id);
+      }
+      return [...prev, id];
+    });
   };
 
   const updateDraft = (barcode: string, patch: Partial<DraftValues>) => {
@@ -302,9 +342,8 @@ export function GlobalCatalogDialog() {
               Buscador de productos online
             </DialogTitle>
             <DialogDescription>
-              Buscá en vivo en Open Food Facts Argentina, Open Beauty Facts, Open Products Facts y
-              GS1 por nombre, marca o código de barras. Completá precio y stock para sumarlos a tu
-              comercio.
+              Elegí en qué página o base querés buscar (por nombre, marca o código EAN-13) y sumá
+              los productos directo a tu catálogo con precio y stock.
             </DialogDescription>
           </DialogHeader>
 
@@ -322,56 +361,148 @@ export function GlobalCatalogDialog() {
                   autoFocus
                   className="bg-paper pl-9"
                   onChange={(e) => setInputQuery(e.target.value)}
-                  placeholder="Buscá por producto, marca o escaneá EAN-13 (ej. Coca-Cola, Playadito, 779...)"
+                  placeholder={
+                    isGs1Only
+                      ? 'Escaneá o ingresá un código EAN-13 / GTIN para consultar en GS1...'
+                      : 'Buscá por producto, marca o código EAN-13 (ej. Coca-Cola, Playadito, 779...)'
+                  }
                   value={inputQuery}
                 />
               </div>
               <Button disabled={loading} type="submit">
-                {loading ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+                {loading ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Search className="size-4" />
+                )}
                 Buscar
               </Button>
               <CameraScanner
                 onDetected={(code) => {
-                  setScope('all');
                   submitSearch(code);
                 }}
               />
             </form>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Fuentes:</span>
-              {SCOPES.map((item) => (
+            <div className="space-y-1.5 rounded-[10px] border border-border bg-fog/50 p-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-ink">
+                  <Database className="size-3.5" />
+                  Fuente de búsqueda
+                </span>
                 <Button
-                  key={item.value}
-                  onClick={() => setScope(item.value)}
+                  onClick={() => setMultiMode((prev) => !prev)}
                   size="xs"
                   type="button"
-                  variant={scope === item.value ? 'default' : 'outline'}
+                  variant={multiMode ? 'secondary' : 'ghost'}
                 >
-                  {item.label}
+                  {multiMode ? 'Combinando varias fuentes' : 'Combinar varias'}
                 </Button>
-              ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!multiMode ? (
+                  <Button
+                    onClick={() => setSelectedSource('all')}
+                    size="xs"
+                    type="button"
+                    variant={selectedSource === 'all' ? 'default' : 'outline'}
+                  >
+                    Todas (AR)
+                  </Button>
+                ) : null}
+
+                {CATALOG_SOURCES.map((src) => {
+                  const active = multiMode
+                    ? selectedMulti.includes(src.id)
+                    : selectedSource === src.id;
+                  return (
+                    <Button
+                      key={src.id}
+                      onClick={() => {
+                        if (multiMode) {
+                          toggleMultiSource(src.id);
+                        } else {
+                          setSelectedSource(src.id);
+                        }
+                      }}
+                      size="xs"
+                      title={`${src.host} — ${src.description}`}
+                      type="button"
+                      variant={active ? 'default' : 'outline'}
+                    >
+                      {multiMode && active ? <Check className="size-3" /> : null}
+                      {src.label}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <p className="text-[11px] text-muted-foreground">
+                {multiMode ? (
+                  <>
+                    Buscando en:{' '}
+                    <span className="font-medium text-foreground">
+                      {selectedMulti
+                        .map((id) => CATALOG_SOURCES.find((s) => s.id === id)?.label ?? id)
+                        .join(' + ')}
+                    </span>
+                  </>
+                ) : activeSourceMeta ? (
+                  <>
+                    <span className="font-mono text-forest-ink">{activeSourceMeta.host}</span> ·{' '}
+                    {activeSourceMeta.description}
+                  </>
+                ) : (
+                  <>
+                    Consultando en simultáneo{' '}
+                    <span className="font-medium text-foreground">
+                      Open Food Facts AR + Open Beauty Facts + Open Products Facts
+                    </span>
+                    {gs1Configured ? ' + GS1 Argentina' : ''}.
+                  </>
+                )}
+              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Búsquedas rápidas:</span>
-              {QUICK_SEARCHES.map((term) => (
-                <Button
-                  key={term}
-                  onClick={() => submitSearch(term)}
-                  size="xs"
-                  type="button"
-                  variant={activeQuery.toLowerCase() === term.toLowerCase() ? 'secondary' : 'ghost'}
-                >
-                  {term}
-                </Button>
-              ))}
-            </div>
+            {!isGs1Only ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Búsquedas rápidas:
+                </span>
+                {QUICK_SEARCHES.map((term) => (
+                  <Button
+                    key={term}
+                    onClick={() => submitSearch(term)}
+                    size="xs"
+                    type="button"
+                    variant={
+                      activeQuery.toLowerCase() === term.toLowerCase() ? 'secondary' : 'ghost'
+                    }
+                  >
+                    {term}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
           </div>
+
+          {isGs1Only && gs1Configured === false ? (
+            <div className="flex items-start gap-2 rounded-[10px] border border-border bg-linen-mist/70 p-3 text-xs text-forest-ink">
+              <Info className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <strong>GS1 Argentina</strong> todavía no tiene credenciales cargadas. Para
+                activarlo configurá <code className="font-mono">GS1_API_URL</code> y{' '}
+                <code className="font-mono">GS1_API_KEY</code> en tu archivo{' '}
+                <code className="font-mono">.env</code>. Mientras tanto podés usar Open Food Facts
+                AR, Open Beauty Facts u Open Products Facts.
+              </span>
+            </div>
+          ) : null}
 
           {offlineFallback ? (
             <div className="rounded-[10px] border border-border bg-fog px-3 py-2 text-xs text-slate">
-              No se pudo conectar con las bases públicas; mostrando resultados guardados en la base
+              No se pudo conectar con la fuente elegida; mostrando resultados guardados en la base
               local.
             </div>
           ) : null}
@@ -383,22 +514,23 @@ export function GlobalCatalogDialog() {
             </div>
           ) : null}
 
-          <div className="min-h-[280px] flex-1 overflow-y-auto rounded-[10px] border border-border bg-fog/30 p-3">
+          <div className="min-h-[260px] flex-1 overflow-y-auto rounded-[10px] border border-border bg-fog/30 p-3">
             {loading ? (
-              <div className="flex h-56 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+              <div className="flex h-52 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-5 animate-spin text-forest-ink" />
                 <span>
                   {activeQuery
-                    ? `Buscando "${activeQuery}" en las bases online...`
-                    : 'Cargando productos populares de Argentina con fotos...'}
+                    ? `Buscando "${activeQuery}" en ${activeSourceMeta?.label ?? 'las fuentes elegidas'}...`
+                    : `Cargando productos desde ${activeSourceMeta?.label ?? 'Open Food Facts AR'}...`}
                 </span>
               </div>
             ) : items.length === 0 ? (
-              <div className="flex h-56 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-muted-foreground">
-                <p className="font-medium text-foreground">No encontramos resultados online.</p>
+              <div className="flex h-52 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-muted-foreground">
+                <p className="font-medium text-foreground">No encontramos resultados.</p>
                 <p className="text-xs">
-                  Probá con una palabra más corta (ej. marca o tipo de producto), cambiá la fuente
-                  arriba o escaneá el código de barras completo.
+                  {isGs1Only
+                    ? 'GS1 Argentina solo responde búsquedas por código de barras EAN-13 / GTIN exacto.'
+                    : 'Probá cambiando la fuente arriba (por ejemplo Open Food Facts Global u Open Beauty Facts) o buscando una palabra más corta.'}
                 </p>
               </div>
             ) : (
@@ -427,7 +559,10 @@ export function GlobalCatalogDialog() {
                                 {item.name}
                               </p>
                               {item.inCatalog ? (
-                                <Badge className="shrink-0 bg-linen-mist text-forest-ink" variant="outline">
+                                <Badge
+                                  className="shrink-0 bg-linen-mist text-forest-ink"
+                                  variant="outline"
+                                >
                                   <Check className="mr-1 size-3" />
                                   En tu catálogo
                                 </Badge>
@@ -506,14 +641,12 @@ export function GlobalCatalogDialog() {
                   <div className="flex justify-center pt-1">
                     <Button
                       disabled={loadingMore}
-                      onClick={() => void runSearch(activeQuery, scope, page + 1, true)}
+                      onClick={() => void runSearch(activeQuery, sourcesQueryParam, page + 1, true)}
                       size="sm"
                       type="button"
                       variant="outline"
                     >
-                      {loadingMore ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : null}
+                      {loadingMore ? <Loader2 className="size-4 animate-spin" /> : null}
                       {loadingMore ? 'Cargando más...' : 'Cargar más resultados'}
                     </Button>
                   </div>
@@ -523,9 +656,16 @@ export function GlobalCatalogDialog() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <Badge className="font-mono tabular-nums" variant="secondary">
-              {items.length} {items.length === 1 ? 'resultado' : 'resultados'}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge className="font-mono tabular-nums" variant="secondary">
+                {items.length} {items.length === 1 ? 'resultado' : 'resultados'}
+              </Badge>
+              {Object.entries(sourceCounts).map(([src, count]) => (
+                <Badge key={src} className="font-mono text-[11px] tabular-nums" variant="outline">
+                  {sourceLabel[src] ?? src}: {count}
+                </Badge>
+              ))}
+            </div>
             <div className="flex items-center gap-2">
               {readyBatchItems.length > 0 ? (
                 <Button disabled={isPending} onClick={handleAddBatch} type="button">

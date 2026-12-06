@@ -5,16 +5,11 @@ import { globalBarcodes, products } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import {
   type GlobalCatalogEntry,
-  type OnlineSearchScope,
   mergeAndRankCatalogEntries,
+  parseCatalogSources,
 } from '@/lib/global-catalog';
-import { searchOnlineCatalog } from '@/lib/global-catalog-seed';
+import { isGs1Configured, searchOnlineCatalog } from '@/lib/global-catalog-seed';
 import { hasPermission } from '@/lib/permissions';
-
-function parseScope(raw: string | null): OnlineSearchScope {
-  if (raw === 'food' || raw === 'beauty' || raw === 'general' || raw === 'local') return raw;
-  return 'all';
-}
 
 export async function GET(request: Request) {
   await connection();
@@ -32,9 +27,17 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const q = (url.searchParams.get('q') ?? '').trim();
-  const scope = parseScope(url.searchParams.get('scope'));
+  const rawSources =
+    url.searchParams.get('sources') ??
+    url.searchParams.get('source') ??
+    url.searchParams.get('scope');
+  const sources = parseCatalogSources(rawSources);
   const page = Math.max(1, Math.min(20, Number(url.searchParams.get('page') ?? 1) || 1));
   const pageSize = 24;
+
+  const includeLocal = sources.includes('local');
+  const onlyLocal = sources.length === 1 && includeLocal;
+  const hasOnline = sources.some((s) => s !== 'local');
 
   const localConditions: SQL[] = [];
   if (q) {
@@ -49,11 +52,13 @@ export async function GET(request: Request) {
   }
   const localWhere = localConditions.length > 0 ? and(...localConditions) : undefined;
 
+  const shouldQueryLocal = includeLocal || (page === 1 && hasOnline);
+
   const [onlineResult, localRows, tenantBarcodeRows] = await Promise.all([
-    scope === 'local'
-      ? Promise.resolve({ items: [] as GlobalCatalogEntry[], hasMore: false })
-      : searchOnlineCatalog({ query: q, scope, page, pageSize }),
-    scope === 'local' || page === 1
+    hasOnline
+      ? searchOnlineCatalog({ query: q, sources, page, pageSize })
+      : Promise.resolve({ items: [] as GlobalCatalogEntry[], hasMore: false }),
+    shouldQueryLocal
       ? db
           .select({
             barcode: globalBarcodes.barcode,
@@ -69,8 +74,8 @@ export async function GET(request: Request) {
             sql`case when ${globalBarcodes.imageUrl} is not null then 0 else 1 end`,
             desc(globalBarcodes.updatedAt),
           )
-          .limit(scope === 'local' ? pageSize : 12)
-          .offset(scope === 'local' ? (page - 1) * pageSize : 0)
+          .limit(onlyLocal ? pageSize : 12)
+          .offset(onlyLocal ? (page - 1) * pageSize : 0)
       : Promise.resolve([]),
     withTenant(tenantId, (tx) =>
       tx
@@ -99,14 +104,17 @@ export async function GET(request: Request) {
   let merged: GlobalCatalogEntry[];
   let offlineFallback = false;
 
-  if (scope === 'local') {
+  if (onlyLocal) {
     merged = localEntries;
   } else if (onlineResult.items.length > 0) {
-    // Only merge local rows that match an explicit query and have images or came from SEPA/online.
-    const usefulLocal = q
-      ? localEntries.filter((entry) => entry.source !== 'ar_starter' || Boolean(entry.imageUrl))
-      : [];
-    merged = mergeAndRankCatalogEntries([onlineResult.items, usefulLocal]);
+    merged = includeLocal
+      ? mergeAndRankCatalogEntries([onlineResult.items, localEntries])
+      : onlineResult.items;
+  } else if (includeLocal) {
+    merged = localEntries;
+  } else if (sources.length === 1 && sources[0] === 'gs1_ar') {
+    // Keep GS1-only queries honest: don't silently replace with unrelated local rows.
+    merged = [];
   } else {
     merged = localEntries;
     offlineFallback = localEntries.length > 0;
@@ -116,6 +124,11 @@ export async function GET(request: Request) {
     tenantBarcodeRows.map((r) => r.barcode?.toLowerCase()).filter((b): b is string => Boolean(b)),
   );
 
+  const sourceCounts: Record<string, number> = {};
+  for (const item of merged) {
+    sourceCounts[item.source] = (sourceCounts[item.source] ?? 0) + 1;
+  }
+
   return NextResponse.json({
     items: merged.map((item) => ({
       ...item,
@@ -123,7 +136,10 @@ export async function GET(request: Request) {
       inCatalog: ownedBarcodes.has(item.barcode.toLowerCase()),
     })),
     page,
-    hasMore: scope === 'local' ? localEntries.length === pageSize : onlineResult.hasMore,
+    hasMore: onlyLocal ? localEntries.length === pageSize : onlineResult.hasMore,
     offlineFallback,
+    gs1Configured: isGs1Configured(),
+    activeSources: sources,
+    sourceCounts,
   });
 }

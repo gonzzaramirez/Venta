@@ -12,22 +12,138 @@ export type GlobalCatalogParseResult = {
   errors: Array<{ line: number; message: string }>;
 };
 
+export type CatalogSourceId =
+  | 'openfoodfacts_ar'
+  | 'openfoodfacts_world'
+  | 'openbeautyfacts'
+  | 'openproductsfacts'
+  | 'gs1_ar'
+  | 'local';
+
+export type CatalogSourceSelection = 'all' | CatalogSourceId;
+
+export type CatalogSourceMeta = {
+  id: CatalogSourceId;
+  label: string;
+  host: string;
+  description: string;
+  barcodeOnly?: boolean;
+};
+
+export const CATALOG_SOURCES: readonly CatalogSourceMeta[] = [
+  {
+    id: 'openfoodfacts_ar',
+    label: 'Open Food Facts AR',
+    host: 'ar.openfoodfacts.org',
+    description: 'Alimentos, bebidas y golosinas de Argentina',
+  },
+  {
+    id: 'openfoodfacts_world',
+    label: 'Open Food Facts Global',
+    host: 'world.openfoodfacts.org',
+    description: 'Catálogo mundial de alimentos y bebidas',
+  },
+  {
+    id: 'openbeautyfacts',
+    label: 'Open Beauty Facts',
+    host: 'world.openbeautyfacts.org',
+    description: 'Perfumería, higiene y cuidado personal',
+  },
+  {
+    id: 'openproductsfacts',
+    label: 'Open Products Facts',
+    host: 'world.openproductsfacts.org',
+    description: 'Limpieza, hogar y productos generales',
+  },
+  {
+    id: 'gs1_ar',
+    label: 'GS1 Argentina',
+    host: 'gs1.org.ar',
+    description: 'Consulta oficial por código GTIN/EAN (requiere API key)',
+    barcodeOnly: true,
+  },
+  {
+    id: 'local',
+    label: 'Base local / SEPA',
+    host: 'global_barcodes',
+    description: 'Productos guardados en caché o importados de SEPA CSV',
+  },
+] as const;
+
+const VALID_SOURCE_IDS = new Set<CatalogSourceId>(CATALOG_SOURCES.map((s) => s.id));
+
+export const DEFAULT_ALL_SOURCES: CatalogSourceId[] = [
+  'openfoodfacts_ar',
+  'openbeautyfacts',
+  'openproductsfacts',
+  'gs1_ar',
+];
+
+/**
+ * Resolves `?sources=...` or `?source=...` query params into a deduplicated list of CatalogSourceIds.
+ */
+export function parseCatalogSources(raw: string | null | undefined): CatalogSourceId[] {
+  if (!raw || raw.trim() === '' || raw.trim().toLowerCase() === 'all') {
+    return [...DEFAULT_ALL_SOURCES];
+  }
+  const tokens = raw
+    .split(',')
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (tokens.includes('all')) {
+    return [...DEFAULT_ALL_SOURCES];
+  }
+
+  const mapped: CatalogSourceId[] = [];
+  for (const token of tokens) {
+    // Backwards-compatible aliases
+    if (token === 'food') {
+      if (!mapped.includes('openfoodfacts_ar')) mapped.push('openfoodfacts_ar');
+      continue;
+    }
+    if (token === 'beauty') {
+      if (!mapped.includes('openbeautyfacts')) mapped.push('openbeautyfacts');
+      continue;
+    }
+    if (token === 'general') {
+      if (!mapped.includes('openproductsfacts')) mapped.push('openproductsfacts');
+      continue;
+    }
+    if (VALID_SOURCE_IDS.has(token as CatalogSourceId) && !mapped.includes(token as CatalogSourceId)) {
+      mapped.push(token as CatalogSourceId);
+    }
+  }
+
+  return mapped.length > 0 ? mapped : [...DEFAULT_ALL_SOURCES];
+}
+
 export type OnlineSearchScope = 'all' | 'food' | 'beauty' | 'general' | 'local';
 
 export type RawOpenFactsProduct = {
   code?: string;
   product_name_es?: string;
   product_name?: string;
-  brands?: string;
+  brands?: string | string[];
   quantity?: string;
-  categories?: string;
+  categories?: string | string[];
   image_front_small_url?: string;
   image_front_url?: string;
+  image_url?: string;
+  image_small_url?: string;
 };
 
+function firstListValue(raw: string | string[] | undefined, maxLen: number): string | null {
+  if (!raw) return null;
+  const first = Array.isArray(raw) ? raw[0] : raw.split(',')[0];
+  if (!first) return null;
+  const cleaned = first.replace(/^[a-z]{2}:/i, '').replace(/\s+/g, ' ').trim();
+  return cleaned ? cleaned.slice(0, maxLen) : null;
+}
+
 /**
- * Normalizes an Open Food / Beauty / Products Facts item into a clean GlobalCatalogEntry.
- * Returns null if the barcode or product name is unusable.
+ * Normalizes an Open Food / Beauty / Products Facts (or Search-a-licious) item
+ * into a clean GlobalCatalogEntry. Returns null if barcode or name is unusable.
  */
 export function normalizeOpenFactsProduct(
   raw: RawOpenFactsProduct,
@@ -42,10 +158,16 @@ export function normalizeOpenFactsProduct(
   const quantity = (raw.quantity ?? '').replace(/\s+/g, ' ').trim();
   const hasQty = quantity && !baseName.toLowerCase().includes(quantity.toLowerCase());
   const name = (hasQty ? `${baseName} ${quantity}` : baseName).slice(0, 140);
-  const brand = raw.brands?.split(',')[0]?.replace(/\s+/g, ' ').trim().slice(0, 80) || null;
-  const categoryHint =
-    raw.categories?.split(',')[0]?.replace(/\s+/g, ' ').trim().slice(0, 80) || null;
-  const imageUrl = (raw.image_front_small_url || raw.image_front_url || '').trim() || null;
+  const brand = firstListValue(raw.brands, 80);
+  const categoryHint = firstListValue(raw.categories, 80);
+  const imageUrl =
+    (
+      raw.image_front_small_url ||
+      raw.image_front_url ||
+      raw.image_small_url ||
+      raw.image_url ||
+      ''
+    ).trim() || null;
 
   return {
     barcode,
