@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# Git & local tooling
+.git
+.gitignore
+.agents
+odd
+.DS_Store
+*.log
+
+# Environment secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Docker & docs
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+README.md
+DESIGN.md

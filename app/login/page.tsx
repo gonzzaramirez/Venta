@@ -1,10 +1,11 @@
+import { connection } from 'next/server';
 import { ArrowRight, ScanLine, Store, Wallet } from 'lucide-react';
-import { signIn } from '@/auth';
+import { isMockAuthEnabled, signIn } from '@/auth';
 import { Button } from '@/components/ui/button';
 import { Field, FieldContent, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
-const mockAuth = process.env.MOCK_AUTH === 'true' && process.env.NODE_ENV !== 'production';
+export const instant = false;
 
 async function mockSignIn(formData: FormData) {
   'use server';
@@ -24,7 +25,10 @@ const promises = [
   { icon: Store, title: 'Todo en una pantalla', detail: 'Stock, ventas y reposición del día.' },
 ];
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  await connection();
+  const mockAuth = isMockAuthEnabled();
+
   return (
     <main className="grid min-h-svh lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden flex-col justify-between overflow-hidden bg-forest-deep p-10 text-paper lg:flex xl:p-14">

@@ -1,28 +1,32 @@
-import { desc, eq } from 'drizzle-orm';
-import { redirect } from 'next/navigation';
+import { and, desc, eq } from 'drizzle-orm';
+import Link from 'next/link';
 import { connection } from 'next/server';
+import { PackagePlus } from 'lucide-react';
 import { createSupplier } from '@/app/actions/suppliers';
 import { CreateDialog } from '@/components/catalog/create-dialog';
 import { SuppliersTable } from '@/components/catalog/suppliers-table';
 import { TextField } from '@/components/forms/text-field';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { withTenant } from '@/db';
 import { suppliers } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 
 export const instant = false;
 
 export default async function SuppliersPage() {
   await connection();
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('suppliers:manage');
   const tenantId = ctx.tenantId;
 
   const items = await withTenant(tenantId, (tx) =>
-    tx.select().from(suppliers).where(eq(suppliers.tenantId, tenantId)).orderBy(desc(suppliers.createdAt)),
+    tx
+      .select()
+      .from(suppliers)
+      .where(and(eq(suppliers.tenantId, tenantId), eq(suppliers.active, true)))
+      .orderBy(desc(suppliers.createdAt)),
   );
 
   const withEmail = items.filter((item) => item.email).length;
@@ -34,18 +38,24 @@ export default async function SuppliersPage() {
         title="Proveedores"
         description="Cargá quiénes te abastecen y tené sus datos a mano cuando repongas."
         actions={
-          <CreateDialog
-            action={createSupplier}
-            description="Nombre obligatorio; CUIT y contacto son opcionales."
-            submitLabel="Agregar proveedor"
-            title="Nuevo proveedor"
-            triggerLabel="Nuevo proveedor"
-          >
-            <TextField label="Nombre" name="name" placeholder="Distribuidora Sur" required />
-            <TextField label="CUIT" name="cuit" placeholder="20-12345678-9" />
-            <TextField label="Email" name="email" type="email" placeholder="ventas@..." />
-            <TextField label="Teléfono" name="phone" placeholder="11 5555 5555" />
-          </CreateDialog>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link className={buttonVariants({ variant: 'outline' })} href="/compras">
+              <PackagePlus />
+              Ingresar compras
+            </Link>
+            <CreateDialog
+              action={createSupplier}
+              description="Nombre obligatorio; CUIT y contacto son opcionales."
+              submitLabel="Agregar proveedor"
+              title="Nuevo proveedor"
+              triggerLabel="Nuevo proveedor"
+            >
+              <TextField label="Nombre" name="name" placeholder="Distribuidora Sur" required />
+              <TextField label="CUIT" name="cuit" placeholder="20-12345678-9" />
+              <TextField label="Email" name="email" type="email" placeholder="ventas@..." />
+              <TextField label="Teléfono" name="phone" placeholder="11 5555 5555" />
+            </CreateDialog>
+          </div>
         }
       />
 
@@ -86,6 +96,7 @@ export default async function SuppliersPage() {
               cuit: item.cuit,
               email: item.email,
               phone: item.phone,
+              notes: item.notes,
               createdAt: item.createdAt,
             }))}
           />

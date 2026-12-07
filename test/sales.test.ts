@@ -12,7 +12,7 @@ import {
   tenants,
   users,
 } from '../db/schema';
-import { registerSale } from '../lib/sales';
+import { cancelSale, registerSale } from '../lib/sales';
 
 const tenantIds: string[] = [];
 const userIds: string[] = [];
@@ -41,7 +41,13 @@ async function fixture(stock: string) {
     .returning();
   const [product] = await db
     .insert(products)
-    .values({ tenantId: tenant.id, name: 'Producto', salePriceCents: 1250, stockQuantity: stock })
+    .values({
+      tenantId: tenant.id,
+      name: 'Producto',
+      purchasePriceCents: 750,
+      salePriceCents: 1250,
+      stockQuantity: stock,
+    })
     .returning();
   tenantIds.push(tenant.id);
   userIds.push(user.id);
@@ -70,6 +76,7 @@ test('a sale records totals, payment, items and reduces stock', async () => {
   const items = await db.select().from(saleItems).where(eq(saleItems.saleId, sale.id));
   assert.equal(items.length, 1);
   assert.equal(items[0].nameSnapshot, 'Producto');
+  assert.equal(items[0].unitCostCents, 750);
 
   const payments = await db.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
   assert.equal(payments.length, 1);
@@ -97,4 +104,55 @@ test('insufficient stock rejects the sale without writing anything', async () =>
   assert.equal(rows.length, 0);
   const [unchanged] = await db.select().from(products).where(eq(products.id, product.id));
   assert.equal(Number(unchanged.stockQuantity), 1);
+});
+
+test('mixed payments, free items, idempotent clientSaleId and cancellation restore stock', async () => {
+  const { tenant, user, product } = await fixture('10');
+  const clientSaleId = '11111111-1111-4111-8111-111111111111';
+
+  const sale = await registerSale({
+    tenantId: tenant.id,
+    userId: user.id,
+    items: [
+      { productId: product.id, quantity: 2 },
+      { name: 'Artículo libre', unitPriceCents: 500, quantity: 1 },
+    ],
+    payments: [
+      { method: 'cash', amountCents: 2000 },
+      { method: 'mercadopago', amountCents: 1000 },
+    ],
+    discountCents: 0,
+    clientSaleId,
+  });
+  saleIds.push(sale.id);
+
+  assert.equal(sale.totalCents, 3000);
+
+  // Idempotent retry returns the same sale without deducting stock twice.
+  const retry = await registerSale({
+    tenantId: tenant.id,
+    userId: user.id,
+    items: [{ productId: product.id, quantity: 2 }],
+    method: 'cash',
+    discountCents: 0,
+    clientSaleId,
+  });
+  assert.equal(retry.id, sale.id);
+
+  const [afterSale] = await db.select().from(products).where(eq(products.id, product.id));
+  assert.equal(Number(afterSale.stockQuantity), 8);
+
+  const payments = await db.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
+  assert.equal(payments.length, 2);
+
+  // Cancel sale restores stock back to 10.
+  await cancelSale({
+    tenantId: tenant.id,
+    userId: user.id,
+    saleId: sale.id,
+    reason: 'Devolución en prueba',
+  });
+
+  const [afterCancel] = await db.select().from(products).where(eq(products.id, product.id));
+  assert.equal(Number(afterCancel.stockQuantity), 10);
 });

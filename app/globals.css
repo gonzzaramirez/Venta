@@ -1,4 +1,8 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source ".";
+@source "../components";
+@source "../lib";
+@source "../hooks";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "goey-toast/styles.css";
@@ -237,5 +241,16 @@
   }
 }
 
+@media print {
+  [data-slot="sidebar"],
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-rail"],
+  header,
+  .no-print {
+    display: none !important;
+  }
 
-
+  main {
+    padding: 0 !important;
+  }
+}

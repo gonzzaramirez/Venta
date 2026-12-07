@@ -61,7 +61,7 @@ export default async function ActivityPage({
       })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.userId))
-      .leftJoin(products, eq(products.id, auditLog.entityId))
+      .leftJoin(products, sql`${products.id}::text = ${auditLog.entityId}`)
       .where(sql`${auditLog.tenantId} = ${tenantId}`)
       .orderBy(desc(auditLog.createdAt))
       .limit(120),

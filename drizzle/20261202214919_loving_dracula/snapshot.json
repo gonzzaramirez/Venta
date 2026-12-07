@@ -1,0 +1,2092 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f0641589-3551-439d-8f9e-ef8fa97aa7cc",
+  "prevIds": [
+    "c7902623-8554-4b8e-8ee7-4b7824cd089a"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "arca_environment"
+      ],
+      "writes": [
+        "s|enum|public.arca_environment",
+        "n|enum|public.arca_environment",
+        "e|enum|public.arca_environment",
+        "n|type|public.arca_environment"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "invoice_type"
+      ],
+      "writes": [
+        "s|enum|public.invoice_type",
+        "n|enum|public.invoice_type",
+        "e|enum|public.invoice_type",
+        "n|type|public.invoice_type"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "mp_reconciliation_status"
+      ],
+      "writes": [
+        "s|enum|public.mp_reconciliation_status",
+        "n|enum|public.mp_reconciliation_status",
+        "e|enum|public.mp_reconciliation_status",
+        "n|type|public.mp_reconciliation_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "tax_condition"
+      ],
+      "writes": [
+        "s|enum|public.tax_condition",
+        "n|enum|public.tax_condition",
+        "e|enum|public.tax_condition",
+        "n|type|public.tax_condition"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "fiscal_configs"
+      ],
+      "writes": [
+        "s|tbl|public.fiscal_configs",
+        "n|tbl|public.fiscal_configs",
+        "e|tbl|public.fiscal_configs",
+        "n|rel|public.fiscal_configs",
+        "n|type|public.fiscal_configs",
+        "n|rel|public.fiscal_configs_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.tax_condition",
+        "n|enum|public.arca_environment"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_connections"
+      ],
+      "writes": [
+        "s|tbl|public.mp_connections",
+        "n|tbl|public.mp_connections",
+        "e|tbl|public.mp_connections",
+        "n|rel|public.mp_connections",
+        "n|type|public.mp_connections",
+        "n|rel|public.mp_connections_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_reconciliations"
+      ],
+      "writes": [
+        "s|tbl|public.mp_reconciliations",
+        "n|tbl|public.mp_reconciliations",
+        "e|tbl|public.mp_reconciliations",
+        "n|rel|public.mp_reconciliations",
+        "n|type|public.mp_reconciliations",
+        "n|rel|public.mp_reconciliations_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.mp_reconciliation_status"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoice_sequences",
+        "cbte_tipo"
+      ],
+      "writes": [
+        "s|col|public.invoice_sequences.cbte_tipo",
+        "n|col|public.invoice_sequences.cbte_tipo",
+        "e|col|public.invoice_sequences.cbte_tipo"
+      ],
+      "reads": [
+        "n|tbl|public.invoice_sequences",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "invoice_type"
+      ],
+      "writes": [
+        "s|col|public.invoices.invoice_type",
+        "n|col|public.invoices.invoice_type",
+        "e|col|public.invoices.invoice_type"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public",
+        "n|enum|public.invoice_type"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "cbte_tipo"
+      ],
+      "writes": [
+        "s|col|public.invoices.cbte_tipo",
+        "n|col|public.invoices.cbte_tipo",
+        "e|col|public.invoices.cbte_tipo"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "cae_expires_at"
+      ],
+      "writes": [
+        "s|col|public.invoices.cae_expires_at",
+        "n|col|public.invoices.cae_expires_at",
+        "e|col|public.invoices.cae_expires_at"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "total_cents"
+      ],
+      "writes": [
+        "s|col|public.invoices.total_cents",
+        "n|col|public.invoices.total_cents",
+        "e|col|public.invoices.total_cents"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "net_cents"
+      ],
+      "writes": [
+        "s|col|public.invoices.net_cents",
+        "n|col|public.invoices.net_cents",
+        "e|col|public.invoices.net_cents"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "vat_cents"
+      ],
+      "writes": [
+        "s|col|public.invoices.vat_cents",
+        "n|col|public.invoices.vat_cents",
+        "e|col|public.invoices.vat_cents"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "customer_doc_type"
+      ],
+      "writes": [
+        "s|col|public.invoices.customer_doc_type",
+        "n|col|public.invoices.customer_doc_type",
+        "e|col|public.invoices.customer_doc_type"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "customer_doc_number"
+      ],
+      "writes": [
+        "s|col|public.invoices.customer_doc_number",
+        "n|col|public.invoices.customer_doc_number",
+        "e|col|public.invoices.customer_doc_number"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "customer_name"
+      ],
+      "writes": [
+        "s|col|public.invoices.customer_name",
+        "n|col|public.invoices.customer_name",
+        "e|col|public.invoices.customer_name"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "qr_payload"
+      ],
+      "writes": [
+        "s|col|public.invoices.qr_payload",
+        "n|col|public.invoices.qr_payload",
+        "e|col|public.invoices.qr_payload"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "credit_note_of_invoice_id"
+      ],
+      "writes": [
+        "s|col|public.invoices.credit_note_of_invoice_id",
+        "n|col|public.invoices.credit_note_of_invoice_id",
+        "e|col|public.invoices.credit_note_of_invoice_id"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "error_message"
+      ],
+      "writes": [
+        "s|col|public.invoices.error_message",
+        "n|col|public.invoices.error_message",
+        "e|col|public.invoices.error_message"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "attempts"
+      ],
+      "writes": [
+        "s|col|public.invoices.attempts",
+        "n|col|public.invoices.attempts",
+        "e|col|public.invoices.attempts"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "invoice_sequences",
+        "invoice_sequences_tenant_pos_idx"
+      ],
+      "writes": [
+        "s|idx|public.invoice_sequences_tenant_pos_idx",
+        "n|idx|public.invoice_sequences_tenant_pos_idx",
+        "e|idx|public.invoice_sequences_tenant_pos_idx",
+        "n|rel|public.invoice_sequences_tenant_pos_idx"
+      ],
+      "reads": [
+        "n|tbl|public.invoice_sequences",
+        "n|sch|public",
+        "n|col|public.invoice_sequences.tenant_id",
+        "n|col|public.invoice_sequences.point_of_sale",
+        "n|col|public.invoice_sequences.cbte_tipo"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.invoice_sequences.point_of_sale.tenant_id"
+      ],
+      "sqlHash": "1eb3fbf2290776af"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "invoices",
+        "invoices_tenant_pos_number_idx"
+      ],
+      "writes": [
+        "s|idx|public.invoices_tenant_pos_number_idx",
+        "n|idx|public.invoices_tenant_pos_number_idx",
+        "e|idx|public.invoices_tenant_pos_number_idx",
+        "n|rel|public.invoices_tenant_pos_number_idx"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public",
+        "n|col|public.invoices.tenant_id",
+        "n|col|public.invoices.point_of_sale",
+        "n|col|public.invoices.cbte_tipo",
+        "n|col|public.invoices.number"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.invoices.number.point_of_sale.tenant_id"
+      ],
+      "sqlHash": "d2b8f6e7d6773610"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "fiscal_configs",
+        "fiscal_configs_tenant_idx"
+      ],
+      "writes": [
+        "s|idx|public.fiscal_configs_tenant_idx",
+        "n|idx|public.fiscal_configs_tenant_idx",
+        "e|idx|public.fiscal_configs_tenant_idx",
+        "n|rel|public.fiscal_configs_tenant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.fiscal_configs",
+        "n|sch|public",
+        "n|col|public.fiscal_configs.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "invoices",
+        "invoices_sale_idx"
+      ],
+      "writes": [
+        "s|idx|public.invoices_sale_idx",
+        "n|idx|public.invoices_sale_idx",
+        "e|idx|public.invoices_sale_idx",
+        "n|rel|public.invoices_sale_idx"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public",
+        "n|col|public.invoices.sale_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "mp_connections",
+        "mp_connections_tenant_idx"
+      ],
+      "writes": [
+        "s|idx|public.mp_connections_tenant_idx",
+        "n|idx|public.mp_connections_tenant_idx",
+        "e|idx|public.mp_connections_tenant_idx",
+        "n|rel|public.mp_connections_tenant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.mp_connections",
+        "n|sch|public",
+        "n|col|public.mp_connections.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "mp_reconciliations",
+        "mp_reconciliations_session_idx"
+      ],
+      "writes": [
+        "s|idx|public.mp_reconciliations_session_idx",
+        "n|idx|public.mp_reconciliations_session_idx",
+        "e|idx|public.mp_reconciliations_session_idx",
+        "n|rel|public.mp_reconciliations_session_idx"
+      ],
+      "reads": [
+        "n|tbl|public.mp_reconciliations",
+        "n|sch|public",
+        "n|col|public.mp_reconciliations.tenant_id",
+        "n|col|public.mp_reconciliations.cash_session_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "fiscal_configs"
+      ],
+      "writes": [
+        "s|fk|public.fiscal_configs.fiscal_configs_tenant_id_tenants_id_fkey",
+        "n|fk|public.fiscal_configs.fiscal_configs_tenant_id_tenants_id_fkey",
+        "e|fk|public.fiscal_configs.fiscal_configs_tenant_id_tenants_id_fkey",
+        "n|con|public.fiscal_configs.fiscal_configs_tenant_id_tenants_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.fiscal_configs",
+        "n|sch|public",
+        "n|tbl|public.tenants",
+        "n|sch|public",
+        "n|col|public.fiscal_configs.tenant_id",
+        "n|col|public.tenants.id",
+        "e|uniqueness|public.tenants.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_connections"
+      ],
+      "writes": [
+        "s|fk|public.mp_connections.mp_connections_tenant_id_tenants_id_fkey",
+        "n|fk|public.mp_connections.mp_connections_tenant_id_tenants_id_fkey",
+        "e|fk|public.mp_connections.mp_connections_tenant_id_tenants_id_fkey",
+        "n|con|public.mp_connections.mp_connections_tenant_id_tenants_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mp_connections",
+        "n|sch|public",
+        "n|tbl|public.tenants",
+        "n|sch|public",
+        "n|col|public.mp_connections.tenant_id",
+        "n|col|public.tenants.id",
+        "e|uniqueness|public.tenants.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_reconciliations"
+      ],
+      "writes": [
+        "s|fk|public.mp_reconciliations.mp_reconciliations_tenant_id_tenants_id_fkey",
+        "n|fk|public.mp_reconciliations.mp_reconciliations_tenant_id_tenants_id_fkey",
+        "e|fk|public.mp_reconciliations.mp_reconciliations_tenant_id_tenants_id_fkey",
+        "n|con|public.mp_reconciliations.mp_reconciliations_tenant_id_tenants_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mp_reconciliations",
+        "n|sch|public",
+        "n|tbl|public.tenants",
+        "n|sch|public",
+        "n|col|public.mp_reconciliations.tenant_id",
+        "n|col|public.tenants.id",
+        "e|uniqueness|public.tenants.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_reconciliations"
+      ],
+      "writes": [
+        "s|fk|public.mp_reconciliations.mp_reconciliations_cash_session_id_cash_sessions_id_fkey",
+        "n|fk|public.mp_reconciliations.mp_reconciliations_cash_session_id_cash_sessions_id_fkey",
+        "e|fk|public.mp_reconciliations.mp_reconciliations_cash_session_id_cash_sessions_id_fkey",
+        "n|con|public.mp_reconciliations.mp_reconciliations_cash_session_id_cash_sessions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mp_reconciliations",
+        "n|sch|public",
+        "n|tbl|public.cash_sessions",
+        "n|sch|public",
+        "n|col|public.mp_reconciliations.cash_session_id",
+        "n|col|public.cash_sessions.id",
+        "e|uniqueness|public.cash_sessions.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_reconciliations"
+      ],
+      "writes": [
+        "s|fk|public.mp_reconciliations.mp_reconciliations_approved_by_user_id_users_id_fkey",
+        "n|fk|public.mp_reconciliations.mp_reconciliations_approved_by_user_id_users_id_fkey",
+        "e|fk|public.mp_reconciliations.mp_reconciliations_approved_by_user_id_users_id_fkey",
+        "n|con|public.mp_reconciliations.mp_reconciliations_approved_by_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mp_reconciliations",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.mp_reconciliations.approved_by_user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_policy",
+      "statementTarget": [
+        "table",
+        "public",
+        "fiscal_configs"
+      ],
+      "writes": [
+        "s|pol|public.fiscal_configs.tenant_isolation",
+        "n|pol|public.fiscal_configs.tenant_isolation",
+        "e|pol|public.fiscal_configs.tenant_isolation"
+      ],
+      "reads": [
+        "n|tbl|public.fiscal_configs",
+        "n|sch|public",
+        "e|rls|public.fiscal_configs"
+      ]
+    },
+    {
+      "statementType": "create_policy",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_connections"
+      ],
+      "writes": [
+        "s|pol|public.mp_connections.tenant_isolation",
+        "n|pol|public.mp_connections.tenant_isolation",
+        "e|pol|public.mp_connections.tenant_isolation"
+      ],
+      "reads": [
+        "n|tbl|public.mp_connections",
+        "n|sch|public",
+        "e|rls|public.mp_connections"
+      ]
+    },
+    {
+      "statementType": "create_policy",
+      "statementTarget": [
+        "table",
+        "public",
+        "mp_reconciliations"
+      ],
+      "writes": [
+        "s|pol|public.mp_reconciliations.tenant_isolation",
+        "n|pol|public.mp_reconciliations.tenant_isolation",
+        "e|pol|public.mp_reconciliations.tenant_isolation"
+      ],
+      "reads": [
+        "n|tbl|public.mp_reconciliations",
+        "n|sch|public",
+        "e|rls|public.mp_reconciliations"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "fiscal_configs",
+        "isRlsEnabled": true,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "mp_connections",
+        "isRlsEnabled": true,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "mp_reconciliations",
+        "isRlsEnabled": true,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "arca_environment",
+        "values": [
+          "simulation",
+          "homologacion",
+          "produccion"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "invoice_type",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "NC_A",
+          "NC_B",
+          "NC_C"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "mp_reconciliation_status",
+        "values": [
+          "pending",
+          "matched",
+          "mismatch",
+          "approved"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "tax_condition",
+        "values": [
+          "monotributo",
+          "responsable_inscripto",
+          "exento",
+          "consumidor_final"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "cuit",
+        "type": "varchar(20)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "business_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "tax_condition",
+        "type": "tax_condition",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'monotributo'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "point_of_sale",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "environment",
+        "type": "arca_environment",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'simulation'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "auto_issue_on_sale",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "cert_pem_encrypted",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "private_key_encrypted",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "wsaa_token",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "wsaa_sign",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "wsaa_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoice_sequences",
+        "name": "cbte_tipo",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "11",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "invoice_type",
+        "type": "invoice_type",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'C'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "cbte_tipo",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "11",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "cae_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "total_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "net_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "vat_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "customer_doc_type",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "99",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "customer_doc_number",
+        "type": "varchar(20)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "customer_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "qr_payload",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "credit_note_of_invoice_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "error_message",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "attempts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "mode",
+        "type": "varchar(16)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'simulation'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "mp_user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "access_token_encrypted",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "refresh_token_encrypted",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "token_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "pos_external_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "store_external_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "active",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "cash_session_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "status",
+        "type": "mp_reconciliation_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'pending'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "venta_total_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "mp_total_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "difference_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "matched_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "unmatched_sale_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "unmatched_mp_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "fee_total_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "tax_withholding_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "net_total_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "details",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "approved_by_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "approved_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "approval_note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "fiscal_configs_tenant_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "invoices_sale_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "sale_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "mp_connections_tenant_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "mp_reconciliations_session_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "cash_session_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "fiscal_configs_tenant_id_tenants_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tenant_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tenants",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "mp_connections_tenant_id_tenants_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tenant_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tenants",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "mp_reconciliations_tenant_id_tenants_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tenant_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tenants",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "mp_reconciliations_cash_session_id_cash_sessions_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cash_session_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "cash_sessions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "mp_reconciliations_approved_by_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "approved_by_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "fiscal_configs_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "mp_connections_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "mp_reconciliations_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "fiscal_configs",
+        "name": "tenant_isolation",
+        "as": "PERMISSIVE",
+        "for": "ALL",
+        "roles": [
+          "public"
+        ],
+        "using": "\"fiscal_configs\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "withCheck": "\"fiscal_configs\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "entityType": "policies"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_connections",
+        "name": "tenant_isolation",
+        "as": "PERMISSIVE",
+        "for": "ALL",
+        "roles": [
+          "public"
+        ],
+        "using": "\"mp_connections\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "withCheck": "\"mp_connections\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "entityType": "policies"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mp_reconciliations",
+        "name": "tenant_isolation",
+        "as": "PERMISSIVE",
+        "for": "ALL",
+        "roles": [
+          "public"
+        ],
+        "using": "\"mp_reconciliations\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "withCheck": "\"mp_reconciliations\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "entityType": "policies"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"invoice_sequences_tenant_pos_idx\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "point_of_sale",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "cbte_tipo",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"invoices_tenant_pos_number_idx\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "point_of_sale",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "cbte_tipo",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "number",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    }
+  ]
+}

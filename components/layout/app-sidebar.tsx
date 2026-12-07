@@ -6,9 +6,14 @@ import {
   Activity,
   BarChart3,
   ChevronRight,
+  FileCheck2,
   History,
   LayoutDashboard,
   Package,
+  PackagePlus,
+  Percent,
+  Plug,
+  ReceiptText,
   ShoppingCart,
   Store,
   Truck,
@@ -31,6 +36,7 @@ import {
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import { formatARS } from '@/lib/format';
+import { canAccessRoute } from '@/lib/permissions';
 
 type NavItem = { href: string; label: string; icon: LucideIcon; exact?: boolean };
 
@@ -48,14 +54,19 @@ const groups: Array<{ label: string; items: NavItem[] }> = [
     label: 'Catálogo',
     items: [
       { href: '/productos', label: 'Productos', icon: Package },
+      { href: '/precios', label: 'Centro de Precios', icon: Percent },
+      { href: '/compras', label: 'Compras', icon: PackagePlus },
       { href: '/proveedores', label: 'Proveedores', icon: Truck },
     ],
   },
   {
     label: 'Gestión',
     items: [
+      { href: '/facturacion', label: 'Facturación', icon: FileCheck2 },
+      { href: '/gastos', label: 'Gastos', icon: ReceiptText },
       { href: '/reportes', label: 'Reportes', icon: BarChart3 },
       { href: '/actividad', label: 'Actividad', icon: Activity },
+      { href: '/integraciones', label: 'Integraciones', icon: Plug },
       { href: '/empleados', label: 'Equipo', icon: UserCog },
     ],
   },
@@ -114,7 +125,7 @@ export function AppSidebar({
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu className="gap-0.5">
-                {group.items.map((item) => {
+                {group.items.filter((item) => canAccessRoute(role, item.href)).map((item) => {
                   const active = item.exact
                     ? pathname === item.href
                     : pathname === item.href || pathname.startsWith(`${item.href}/`);

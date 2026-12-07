@@ -11,6 +11,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import { formatARS } from '@/lib/format';
+import type { MemberRole } from '@/lib/permissions';
 
 const sectionLabels: Record<string, string> = {
   '/': 'Hoy',
@@ -37,9 +38,11 @@ function isTypingTarget(target: EventTarget | null) {
 export function Topbar({
   cashOpen,
   cashExpectedCents,
+  role = 'owner',
 }: {
   cashOpen: boolean;
   cashExpectedCents: number;
+  role?: MemberRole;
 }) {
   const pathname = usePathname();
   const { openSale } = useSale();
@@ -138,7 +141,7 @@ export function Topbar({
           </Button>
         </div>
       </header>
-      <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} />
+      <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} role={role} />
       <ShortcutsDialog onOpenChange={setHelpOpen} open={helpOpen} />
     </>
   );
