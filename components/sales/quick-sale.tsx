@@ -6,6 +6,7 @@ import { Minus, Plus, ScanLine, Trash2 } from 'lucide-react';
 import { createSaleInline } from '@/app/actions/sales';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -484,10 +485,9 @@ export function QuickSale({
               <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[12px] text-muted-foreground">
                 $
               </span>
-              <Input
-                className="nums h-8 w-24 rounded-lg border-line bg-surface pl-6 text-right text-[12.5px]"
-                inputMode="decimal"
-                onChange={(event) => setDiscount(event.target.value)}
+              <MoneyInput
+                className="h-8 w-28 rounded-lg border-line bg-surface pl-6 text-right text-[12.5px]"
+                onValueChange={setDiscount}
                 value={discount}
               />
             </div>
@@ -538,10 +538,9 @@ export function QuickSale({
           <div className="mt-2.5 grid grid-cols-2 gap-2">
             <label className="block">
               <span className="mb-1 block text-[11px] text-muted-foreground">Recibido</span>
-              <Input
-                className="nums h-9 rounded-lg border-line bg-surface text-right text-[13px]"
-                inputMode="decimal"
-                onChange={(event) => setReceived(event.target.value)}
+              <MoneyInput
+                className="h-9 rounded-lg border-line bg-surface text-right text-[13px]"
+                onValueChange={setReceived}
                 placeholder="0"
                 value={received}
               />

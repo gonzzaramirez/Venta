@@ -9,13 +9,10 @@ import { requireActionContext } from '@/lib/auth-context';
 import { summarizeCashSession } from '@/lib/cash-summary';
 import { reconcileCashSessionWithMp } from '@/lib/mercadopago';
 import { hasPermission } from '@/lib/permissions';
+import { fitsIntegerCents, parseMoneyCents } from '@/lib/money-validation';
 
 function toCents(value: FormDataEntryValue | null, options: { requirePositive?: boolean } = {}) {
-  const raw = String(value ?? '0').replace(',', '.').trim();
-  const amount = raw === '' ? 0 : Number(raw);
-  if (!Number.isFinite(amount) || amount < 0) throw new Error('Monto inválido');
-  if (options.requirePositive && amount <= 0) throw new Error('El monto debe ser mayor a cero');
-  return Math.round(amount * 100);
+  return parseMoneyCents(value, options);
 }
 
 export async function openCashSession(formData: FormData) {
@@ -152,6 +149,15 @@ export async function closeCashSession(formData: FormData) {
       closingAmountCents,
       movements,
     );
+
+    if (
+      !fitsIntegerCents(summary.expectedCashCents) ||
+      !fitsIntegerCents(summary.differenceCents ?? 0)
+    ) {
+      throw new Error(
+        'El efectivo de la caja supera el máximo permitido. Registrá los retiros de efectivo antes de cerrar.',
+      );
+    }
 
     const autoReconciled = !blindClose && summary.differenceCents === 0;
 

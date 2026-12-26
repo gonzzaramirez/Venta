@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { gooeyToast } from '@/components/ui/goey-toaster';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { formatARS } from '@/lib/format';
 
 export type PurchaseProductOption = {
@@ -267,10 +268,9 @@ export function PurchaseDialog({
                     </div>
                     <div>
                       <label className="text-[11px] text-muted-foreground">Costo unit. $</label>
-                      <Input
+                      <MoneyInput
                         className="h-9 text-right font-mono tabular-nums"
-                        inputMode="decimal"
-                        onChange={(e) => updateLine(line.productId, { unitCost: e.target.value })}
+                        onValueChange={(next) => updateLine(line.productId, { unitCost: next })}
                         value={line.unitCost}
                       />
                     </div>

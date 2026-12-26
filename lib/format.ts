@@ -94,21 +94,26 @@ export function formatDelta(current: number, previous: number) {
   };
 }
 
-/** Convierte "1.234,56", "1.234" o "1234.56" a centavos. */
-export function centsFromInput(value: string) {
+/** Normaliza "1.234,56", "1.234" o "1234.56" a un string numérico con punto decimal. */
+export function normalizeMoneyString(value: string): string {
   const normalized = value.trim().replace(/\s|\$/g, '');
-  if (!normalized) return 0;
+  if (!normalized) return '';
   const lastComma = normalized.lastIndexOf(',');
-  let cleaned = normalized;
   if (lastComma > -1) {
     // Coma decimal: los puntos son separadores de miles.
-    cleaned = normalized.replace(/\./g, '').replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(normalized)) {
-    // "36.000" en es-AR es treinta y seis mil, no treinta y seis.
-    cleaned = normalized.replace(/\./g, '');
-  } else {
-    cleaned = normalized.replace(/,/g, '');
+    return normalized.replace(/\./g, '').replace(',', '.');
   }
+  if (/^\d{1,3}(\.\d{3})+$/.test(normalized)) {
+    // "36.000" en es-AR es treinta y seis mil, no treinta y seis.
+    return normalized.replace(/\./g, '');
+  }
+  return normalized.replace(/,/g, '');
+}
+
+/** Convierte "1.234,56", "1.234" o "1234.56" a centavos. */
+export function centsFromInput(value: string) {
+  const cleaned = normalizeMoneyString(value);
+  if (!cleaned) return 0;
   const parsed = Number(cleaned);
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
 }

@@ -112,7 +112,7 @@ export function ProductInventoryExtrasDialog({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <TextField label="Cantidad a ingresar" name="quantity" placeholder="24" required />
-                <TextField label="Costo unitario ($)" name="unitCost" placeholder="0,00" />
+                <TextField label="Costo unitario ($)" money name="unitCost" placeholder="0,00" />
               </div>
               <Button size="sm" type="submit">
                 Cargar lote y sumar al stock
@@ -193,6 +193,7 @@ export function ProductInventoryExtrasDialog({
                 />
                 <TextField
                   label="Precio de venta del pack ($)"
+                  money
                   name="salePrice"
                   placeholder="0,00"
                   required

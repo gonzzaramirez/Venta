@@ -3,6 +3,7 @@
 import { useRef, useTransition, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { notify, notifyError, type ActionResult } from '@/lib/toast';
+import { isHttpAccessFallbackError, isRedirectError } from '@/lib/router-errors';
 import { cn } from '@/lib/utils';
 
 /**
@@ -43,6 +44,15 @@ export function ActionForm({
         router.refresh();
         onSuccess?.(result);
       } catch (cause) {
+        if (isRedirectError(cause)) {
+          // La navegación ya la hace el router; cerramos/limpiamos sin mostrar error.
+          if (resetOnSuccess) formRef.current?.reset();
+          onSuccess?.();
+          return;
+        }
+        if (isHttpAccessFallbackError(cause)) {
+          throw cause;
+        }
         notifyError(cause);
       }
     });

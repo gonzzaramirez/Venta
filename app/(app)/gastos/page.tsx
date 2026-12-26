@@ -141,7 +141,7 @@ export default async function ExpensesPage({
                 required
               />
               <div className="grid grid-cols-2 gap-3">
-                <TextField label="Monto ($)" name="amount" placeholder="0,00" required />
+                <TextField label="Monto ($)" money name="amount" placeholder="0,00" required />
                 <TextField label="Fecha" name="spentAt" type="date" />
               </div>
               <SelectField

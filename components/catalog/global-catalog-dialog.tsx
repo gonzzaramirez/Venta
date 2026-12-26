@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/dialog';
 import { gooeyToast } from '@/components/ui/goey-toaster';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import {
   CATALOG_SOURCES,
   type CatalogSourceId,
@@ -591,22 +592,20 @@ export function GlobalCatalogDialog() {
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2.5">
-                            <Input
+                            <MoneyInput
                               aria-label={`Precio compra de ${item.name}`}
-                              className="h-8 min-w-[76px] flex-1 bg-fog/40 font-mono text-xs tabular-nums"
-                              inputMode="decimal"
-                              onChange={(e) =>
-                                updateDraft(item.barcode, { purchasePrice: e.target.value })
+                              className="h-8 min-w-[76px] flex-1 bg-fog/40 font-mono text-xs"
+                              onValueChange={(next) =>
+                                updateDraft(item.barcode, { purchasePrice: next })
                               }
                               placeholder="Compra $"
                               value={draft.purchasePrice}
                             />
-                            <Input
+                            <MoneyInput
                               aria-label={`Precio venta de ${item.name}`}
-                              className="h-8 min-w-[76px] flex-1 bg-paper font-mono text-xs tabular-nums"
-                              inputMode="decimal"
-                              onChange={(e) =>
-                                updateDraft(item.barcode, { salePrice: e.target.value })
+                              className="h-8 min-w-[76px] flex-1 bg-paper font-mono text-xs"
+                              onValueChange={(next) =>
+                                updateDraft(item.barcode, { salePrice: next })
                               }
                               placeholder="Venta $"
                               value={draft.salePrice}

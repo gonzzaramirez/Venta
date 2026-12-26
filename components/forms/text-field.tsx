@@ -1,5 +1,6 @@
 import { Field, FieldContent, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 
 type TextFieldProps = {
   label: string;
@@ -8,6 +9,7 @@ type TextFieldProps = {
   placeholder?: string;
   defaultValue?: string;
   required?: boolean;
+  money?: boolean;
 };
 
 /** Label + input pair built from the shadcn Field primitives. */
@@ -18,19 +20,30 @@ export function TextField({
   placeholder,
   defaultValue,
   required,
+  money = false,
 }: TextFieldProps) {
   return (
     <Field>
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
       <FieldContent>
-        <Input
-          id={name}
-          name={name}
-          type={type}
-          placeholder={placeholder}
-          defaultValue={defaultValue}
-          required={required}
-        />
+        {money ? (
+          <MoneyInput
+            id={name}
+            name={name}
+            placeholder={placeholder}
+            defaultValue={defaultValue}
+            required={required}
+          />
+        ) : (
+          <Input
+            id={name}
+            name={name}
+            type={type}
+            placeholder={placeholder}
+            defaultValue={defaultValue}
+            required={required}
+          />
+        )}
       </FieldContent>
     </Field>
   );

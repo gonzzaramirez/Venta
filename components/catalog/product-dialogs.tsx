@@ -119,12 +119,14 @@ export function EditProductDialog({
             <TextField
               defaultValue={toPriceInput(product.purchasePriceCents)}
               label="Precio de compra"
+              money
               name="purchasePrice"
               placeholder="0,00"
             />
             <TextField
               defaultValue={toPriceInput(product.salePriceCents)}
               label="Precio de venta"
+              money
               name="salePrice"
               placeholder="0,00"
               required

@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { gooeyToast } from '@/components/ui/goey-toaster';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatARS } from '@/lib/format';
@@ -140,11 +141,10 @@ function InlinePriceRow({ product }: { product: PricingProductRow }) {
         </p>
       </TableCell>
       <TableCell className="w-36">
-        <Input
+        <MoneyInput
           aria-label={`Costo de ${product.name}`}
-          className="h-9 bg-paper text-right font-mono text-sm tabular-nums"
-          inputMode="decimal"
-          onChange={(e) => setCost(e.target.value)}
+          className="h-9 bg-paper text-right font-mono text-sm"
+          onValueChange={setCost}
           value={cost}
         />
       </TableCell>
@@ -156,11 +156,10 @@ function InlinePriceRow({ product }: { product: PricingProductRow }) {
         )}
       </TableCell>
       <TableCell className="w-36">
-        <Input
+        <MoneyInput
           aria-label={`Precio de venta de ${product.name}`}
-          className="h-9 bg-paper text-right font-mono text-sm font-semibold tabular-nums"
-          inputMode="decimal"
-          onChange={(e) => setSale(e.target.value)}
+          className="h-9 bg-paper text-right font-mono text-sm font-semibold"
+          onValueChange={setSale}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && dirty && !isPending) {
               e.preventDefault();

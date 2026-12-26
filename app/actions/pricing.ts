@@ -12,6 +12,7 @@ import {
   products,
 } from '@/db/schema';
 import { requireActionContext } from '@/lib/auth-context';
+import { parseMoneyCents } from '@/lib/money-validation';
 import {
   computeSaleFromMargin,
   previewBulkPriceChange,
@@ -34,10 +35,7 @@ function readRounding(value: FormDataEntryValue | null): RoundingMode {
 }
 
 function toCents(value: FormDataEntryValue | null, label: string) {
-  const raw = String(value ?? '0').replace(',', '.').trim();
-  const parsed = raw === '' ? 0 : Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`${label} inválido`);
-  return Math.round(parsed * 100);
+  return parseMoneyCents(value, { label });
 }
 
 function revalidatePriceSurfaces() {

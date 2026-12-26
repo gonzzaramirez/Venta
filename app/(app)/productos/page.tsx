@@ -103,8 +103,8 @@ export default async function ProductsPage() {
               <TextField label="Nombre" name="name" placeholder="Coca-Cola 500 ml" required />
               <TextField label="Código de barras" name="barcode" placeholder="7791234567890" />
               <div className="grid grid-cols-2 gap-3">
-                <TextField label="Precio de compra" name="purchasePrice" placeholder="0,00" />
-                <TextField label="Precio de venta" name="salePrice" placeholder="0,00" required />
+                <TextField label="Precio de compra" money name="purchasePrice" placeholder="0,00" />
+                <TextField label="Precio de venta" money name="salePrice" placeholder="0,00" required />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <TextField label="Stock inicial" name="quantity" placeholder="0" />

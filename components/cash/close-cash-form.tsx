@@ -6,6 +6,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoneyInput } from '@/components/ui/money-input';
 import { centsFromInput, formatARS } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -30,12 +31,11 @@ export function CloseCashForm({ expectedCents }: { expectedCents: number }) {
         <Label className="text-[12px] font-medium text-muted-foreground" htmlFor="closingAmount">
           Monto contado
         </Label>
-        <Input
-          className="nums h-11 rounded-xl border-line-strong bg-surface text-[16px]"
+        <MoneyInput
+          className="h-11 rounded-xl border-line-strong bg-surface text-[16px]"
           id="closingAmount"
-          inputMode="decimal"
           name="closingAmount"
-          onChange={(event) => setCounted(event.target.value)}
+          onValueChange={setCounted}
           placeholder="0"
           value={counted}
         />

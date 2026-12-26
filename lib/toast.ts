@@ -2,6 +2,8 @@
 
 import { gooeyToast } from '@/components/ui/goey-toaster';
 import type { ActionResult } from '@/lib/action-result';
+import { userFacingErrorMessage } from '@/lib/error-message';
+import { isRedirectError } from '@/lib/router-errors';
 
 export type { ActionResult };
 
@@ -16,8 +18,12 @@ export function notify(title: string, description?: string, tone: ToastTone = 's
   return gooeyToast.success(title, options);
 }
 
-export function notifyError(cause: unknown, fallback = 'Revisá los datos e intentá de nuevo.') {
-  const message =
-    cause instanceof Error && cause.message ? cause.message : typeof cause === 'string' ? cause : fallback;
+export function notifyError(
+  cause: unknown,
+  fallback = 'No pudimos guardar los cambios. Revisá los datos e intentá de nuevo.',
+) {
+  if (isRedirectError(cause)) return;
+  const message = userFacingErrorMessage(cause, fallback);
+  if (message === fallback) console.error('Acción fallida:', cause);
   return notify('No se pudo completar', message, 'error');
 }

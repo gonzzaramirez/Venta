@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { openCashSession } from '@/app/actions/cash';
 import { ActionForm } from '@/components/ui/action-form';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoneyInput } from '@/components/ui/money-input';
 
 export function OpenCashForm() {
   const [amount, setAmount] = useState('');
@@ -20,12 +20,11 @@ export function OpenCashForm() {
         <Label className="text-[12px] font-medium text-muted-foreground" htmlFor="openingAmount">
           Efectivo inicial
         </Label>
-        <Input
-          className="nums h-11 rounded-xl border-line-strong bg-surface text-[16px]"
+        <MoneyInput
+          className="h-11 rounded-xl border-line-strong bg-surface text-[16px]"
           id="openingAmount"
-          inputMode="decimal"
           name="openingAmount"
-          onChange={(event) => setAmount(event.target.value)}
+          onValueChange={setAmount}
           placeholder="0"
           value={amount}
         />

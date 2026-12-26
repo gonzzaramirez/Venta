@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
 import { auditLog, categories, products, stockMovements } from '@/db/schema';
 import { requireActionContext } from '@/lib/auth-context';
+import { parseMoneyCents } from '@/lib/money-validation';
 import { sanitizeProductImageUrl } from '@/lib/product-image';
 import type { ActionResult } from '@/lib/action-result';
 
@@ -32,10 +33,7 @@ function readOptionalId(formData: FormData, field: string) {
 }
 
 function toCents(value: FormDataEntryValue | null, label: string) {
-  const raw = String(value ?? '0').replace(',', '.').trim();
-  const amount = raw === '' ? 0 : Number(raw);
-  if (!Number.isFinite(amount) || amount < 0) throw new Error(`${label} inválido`);
-  return Math.round(amount * 100);
+  return parseMoneyCents(value, { label });
 }
 
 function toQuantity(

@@ -2,8 +2,8 @@
 
 import { Plus, Split, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
+import { MoneyInput } from '@/components/ui/money-input';
 import { formatARS } from '@/lib/format';
 import { computeChangeCents, type PaymentMethod } from '@/lib/sales-validation';
 
@@ -170,11 +170,10 @@ export function PaymentPanel({
                   </option>
                 ))}
               </select>
-              <Input
+              <MoneyInput
                 aria-label="Monto del medio de pago"
-                className="h-9 w-28 text-right font-mono tabular-nums"
-                inputMode="decimal"
-                onChange={(event) => updateLine(line.id, { amount: event.target.value })}
+                className="h-9 w-28 text-right font-mono"
+                onValueChange={(next) => updateLine(line.id, { amount: next })}
                 placeholder="0,00"
                 value={line.amount}
               />
@@ -225,11 +224,10 @@ export function PaymentPanel({
         <div className="space-y-2 rounded-[10px] border border-border bg-paper p-3">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span className="text-muted-foreground">Paga con (efectivo)</span>
-            <Input
+            <MoneyInput
               aria-label="Monto recibido en efectivo"
-              className="h-9 w-32 text-right font-mono tabular-nums"
-              inputMode="decimal"
-              onChange={(event) => onCashReceivedChange(event.target.value)}
+              className="h-9 w-32 text-right font-mono"
+              onValueChange={onCashReceivedChange}
               placeholder={(cashDueCents / 100).toFixed(2).replace('.', ',')}
               value={cashReceived}
             />
