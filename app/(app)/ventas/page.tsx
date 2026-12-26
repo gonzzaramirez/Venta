@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { ArrowRight } from 'lucide-react';
-import { PageHeader } from '@/components/layout/page-header';
 import { CashMovementButton } from '@/components/cash/cash-movement-dialog';
 import { SaleSurface } from '@/components/sales/sale-surface';
 import { Badge } from '@/components/ui/badge';
@@ -68,19 +67,21 @@ export default async function SalesPage({
 
   return (
     <div className="mx-auto max-w-[1160px]">
-      <PageHeader
-        description="El mostrador: escaneá, cobrá y seguí con el próximo cliente. Sin pasos de más."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <CashMovementButton defaultType="out" label="Retiro / Ingreso" size="sm" variant="outline" />
-            <Link className={buttonVariants({ size: 'sm', variant: 'outline' })} href="/ventas/historial">
-              Ver ventas
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
-        }
-        title="Vender"
-      />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h1 className="display text-[22px] leading-none font-bold text-ink">Vender</h1>
+          <p className="text-[12.5px] text-muted-foreground">
+            El mostrador: escaneá, cobrá y seguí con el próximo cliente.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <CashMovementButton defaultType="out" label="Retiro / Ingreso" size="sm" variant="outline" />
+          <Link className={buttonVariants({ size: 'sm', variant: 'outline' })} href="/ventas/historial">
+            Ver ventas
+            <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+      </div>
 
       {sold ? (
         <div className="mb-4 flex items-center gap-2 rounded-xl bg-ok-soft px-3 py-2 text-[12.5px] font-medium text-forest-ink">

@@ -18,19 +18,22 @@ export function SaleDialog({
   onOpenChange,
 }: {
   products: PosProduct[];
-  open: boolean;
   onOpenChange: (open: boolean) => void;
+  open: boolean;
 }) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-h-[94svh] w-[96vw] max-w-[1240px] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[1240px] lg:h-[min(80svh,720px)]">
-        <DialogHeader className="flex-row items-center justify-between gap-4 border-b border-line px-4 py-3 pr-14 md:px-5">
-          <div className="flex items-baseline gap-2">
-            <DialogTitle className="display text-[19px] font-semibold text-ink">
+      <DialogContent
+        className="max-h-[92svh] w-[96vw] max-w-[1320px] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[1320px] md:w-[95vw] lg:h-[min(90svh,820px)]"
+        showCloseButton
+      >
+        <DialogHeader className="flex-row items-center justify-between gap-4 border-b border-line px-4 py-2.5 pr-14 md:px-5">
+          <div className="flex items-baseline gap-3">
+            <DialogTitle className="display text-[18px] font-semibold text-ink">
               Mostrador
             </DialogTitle>
             <DialogDescription className="hidden text-[12px] sm:block">
-              Escaneá, tocá un favorito y cobrá con F9.
+              Escaneá, cargá al ticket de la derecha y cobrá con F9.
             </DialogDescription>
           </div>
           <Link
@@ -49,5 +52,3 @@ export function SaleDialog({
     </Dialog>
   );
 }
-
-
