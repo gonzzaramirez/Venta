@@ -26,7 +26,7 @@ export default async function Home() {
   if (!ctx.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
 
-  const snapshot = await getSnapshot(tenantId);
+  const snapshot = await getSnapshot(tenantId, ctx.timezone);
   const insights = buildInsights(snapshot);
   const delta = formatDelta(snapshot.today.totalCents, snapshot.yesterday.totalCents);
   const periodTotal = snapshot.last14.reduce((sum, day) => sum + day.value, 0);
@@ -52,6 +52,7 @@ export default async function Home() {
   );
 
   const todayLabel = new Intl.DateTimeFormat('es-AR', {
+    timeZone: ctx.timezone,
     weekday: 'long',
     day: 'numeric',
     month: 'long',

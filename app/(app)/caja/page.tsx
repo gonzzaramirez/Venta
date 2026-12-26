@@ -1,8 +1,10 @@
-import { and, desc, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, isNotNull } from 'drizzle-orm';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { OpenCashForm } from '@/components/cash/open-cash-form';
 import { CloseCashForm } from '@/components/cash/close-cash-form';
+import { CashMovementButton } from '@/components/cash/cash-movement-dialog';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,8 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { withTenant } from '@/db';
 import { cashSessions } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
-import { salesInSession } from '@/lib/cash';
-import { formatARS, formatDateTimeFull } from '@/lib/format';
+import { getOpenSessionOverview } from '@/lib/cash';
+import { formatARS, formatDateTimeFull, formatTime } from '@/lib/format';
+import { hasPermission } from '@/lib/permissions';
 
 export const instant = false;
 
@@ -22,53 +25,54 @@ export default async function CashPage() {
   if (!ctx) redirect('/login');
   if (!ctx.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
+  const tz = ctx.timezone;
+  const canViewExpected = hasPermission(ctx.role, 'cash:view_expected');
 
-  const [session] = await withTenant(tenantId, (tx) =>
+  const { session, byMethod, movements, summary } = await getOpenSessionOverview(tenantId);
+  const cashCents = summary?.cashSoldCents ?? 0;
+  const totalCents = summary?.totalSoldCents ?? 0;
+  const expectedCents = summary?.expectedCashCents ?? 0;
+  const otherCents = summary?.digitalSoldCents ?? 0;
+  const cashInCents = summary?.cashInCents ?? 0;
+  const cashOutCents = summary?.cashOutCents ?? 0;
+
+  const closedRows = await withTenant(tenantId, (tx) =>
     tx
       .select()
       .from(cashSessions)
-      .where(and(sql`${cashSessions.tenantId} = ${tenantId}`, isNull(cashSessions.closedAt)))
-      .orderBy(desc(cashSessions.openedAt))
-      .limit(1),
-  );
-
-  const byMethod = session ? await salesInSession(tenantId, session.id) : [];
-  const cashCents = byMethod.find((row) => row.method === 'cash')?.totalCents ?? 0;
-  const totalCents = byMethod.reduce((sum, row) => sum + row.totalCents, 0);
-  const expectedCents = (session?.openingAmountCents ?? 0) + cashCents;
-  const otherCents = totalCents - cashCents;
-
-  const closed = await withTenant(tenantId, (tx) =>
-    tx
-      .select()
-      .from(cashSessions)
-      .where(and(sql`${cashSessions.tenantId} = ${tenantId}`, isNotNull(cashSessions.closedAt)))
-      .orderBy(desc(cashSessions.openedAt))
+      .where(and(isNotNull(cashSessions.closedAt)))
+      .orderBy(desc(cashSessions.closedAt))
       .limit(8),
-  );
-
-  const closedRows = await Promise.all(
-    closed.map(async (row) => {
-      const methods = await salesInSession(tenantId, row.id);
-      const cash = methods.find((item) => item.method === 'cash')?.totalCents ?? 0;
-      const expected = row.openingAmountCents + cash;
+  ).then((rows) =>
+    rows.map((row) => {
+      const expected = row.expectedCashCents ?? 0;
       const counted = row.closingAmountCents ?? 0;
+      const difference = row.differenceCents ?? counted - expected;
       return {
         id: row.id,
         openedAt: row.openedAt,
         closedAt: row.closedAt,
         expected,
         counted,
-        difference: counted - expected,
+        difference,
         notes: row.notes,
       };
     }),
   );
 
+  const renderDateLink = (date: Date, rowId: string) =>
+    canViewExpected ? (
+      <Link className="hover:text-forest-ink hover:underline" href={`/caja/${rowId}/resumen`}>
+        {formatDateTimeFull(date, tz)}
+      </Link>
+    ) : (
+      formatDateTimeFull(date, tz)
+    );
+
   return (
     <div className="mx-auto max-w-[1100px]">
       <PageHeader
-        description="Apertura, cobros por medio y cierre con el efectivo real. El esperado se calcula solo: apertura + ventas en efectivo."
+        description="Apertura, ventas en efectivo, retiros/ingresos y cierre. El esperado es apertura + efectivo vendido + ingresos - retiros."
         meta={
           <Badge variant={session ? 'ok' : 'neutral'}>
             <span
@@ -94,8 +98,8 @@ export default async function CashPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Cuando cerrás, queda registrado</CardTitle>
-              <CardDescription>Cada cierre guarda esperado, contado y diferencia.</CardDescription>
+              <CardTitle>Últimos cierres registrados</CardTitle>
+              <CardDescription>Se muestran los valores que quedaron guardados en cada cierre.</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
@@ -117,7 +121,9 @@ export default async function CashPage() {
                   ) : (
                     closedRows.slice(0, 4).map((row) => (
                       <TableRow key={row.id}>
-                        <TableCell className="text-muted-foreground">{formatDateTimeFull(row.openedAt)}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {renderDateLink(row.openedAt, row.id)}
+                        </TableCell>
                         <TableCell className="nums text-right">{formatARS(row.expected)}</TableCell>
                         <TableCell className="nums text-right">{formatARS(row.counted)}</TableCell>
                         <TableCell
@@ -144,7 +150,7 @@ export default async function CashPage() {
                 {formatARS(session.openingAmountCents)}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {formatDateTimeFull(session.openedAt)}
+                {formatDateTimeFull(session.openedAt, tz)}
               </p>
             </div>
             <div className="rounded-2xl bg-card px-4 py-3.5 ring-1 ring-line">
@@ -153,7 +159,8 @@ export default async function CashPage() {
                 {formatARS(cashCents)}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {formatARS(otherCents)} en otros medios
+                {formatARS(otherCents)} en otros medios · ingresos {formatARS(cashInCents)} · retiros{' '}
+                {formatARS(cashOutCents)}
               </p>
             </div>
             <div className="rounded-2xl bg-forest-deep px-4 py-3.5 text-paper">
@@ -161,77 +168,163 @@ export default async function CashPage() {
               <p className="nums display mt-1 text-[24px] leading-none font-bold text-lime-voltage">
                 {formatARS(expectedCents)}
               </p>
-              <p className="mt-1 text-[11px] text-paper/40">Apertura + efectivo vendido</p>
+              <p className="mt-1 text-[11px] text-paper/50">
+                Apertura + efectivo vendido {cashInCents > 0 ? `+ ${formatARS(cashInCents)}` : ''}{' '}
+                {cashOutCents > 0 ? `- ${formatARS(cashOutCents)}` : ''}
+              </p>
             </div>
           </div>
 
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <Card>
-              <CardHeader>
-                <CardTitle>Cobros de la caja</CardTitle>
-                <CardDescription>
-                  Total {formatARS(totalCents)} desde la apertura · {formatDateTimeFull(session.openedAt)}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {byMethod.length === 0 ? (
-                  <p className="rounded-xl bg-muted/50 px-4 py-8 text-center text-[12.5px] text-muted-foreground">
-                    Todavía no hay ventas en esta caja.
-                  </p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Medio</TableHead>
-                        <TableHead className="text-right">Ventas</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                        <TableHead className="w-32 text-right">Parte</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {byMethod.map((row) => {
-                        const share = totalCents > 0 ? Math.round((row.totalCents / totalCents) * 100) : 0;
-                        return (
-                          <TableRow key={row.method}>
-                            <TableCell>
-                              <MethodChip method={row.method} />
+            <div className="space-y-5">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Cobros de la caja</CardTitle>
+                  <CardDescription>
+                    Total {formatARS(totalCents)} desde la apertura · {formatDateTimeFull(session.openedAt, tz)}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {byMethod.length === 0 ? (
+                    <p className="rounded-xl bg-muted/50 px-4 py-8 text-center text-[12.5px] text-muted-foreground">
+                      Todavía no hay ventas en esta caja.
+                    </p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Medio</TableHead>
+                          <TableHead className="text-right">Ventas</TableHead>
+                          <TableHead className="text-right">Total</TableHead>
+                          <TableHead className="w-32 text-right">Parte</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {byMethod.map((row) => {
+                          const share = totalCents > 0 ? Math.round((row.totalCents / totalCents) * 100) : 0;
+                          return (
+                            <TableRow key={row.method}>
+                              <TableCell>
+                                <MethodChip method={row.method} />
+                              </TableCell>
+                              <TableCell className="nums text-right text-muted-foreground">
+                                {row.count}
+                              </TableCell>
+                              <TableCell className="nums text-right font-medium text-ink">
+                                {formatARS(row.totalCents)}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex items-center justify-end gap-2">
+                                  <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+                                    <span
+                                      className="block h-full rounded-full"
+                                      style={{
+                                        width: `${Math.max(2, share)}%`,
+                                        backgroundColor: methodColor(row.method),
+                                      }}
+                                    />
+                                  </span>
+                                  <span className="nums w-8 text-right text-[11.5px] text-muted-foreground">
+                                    {share}%
+                                  </span>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Retiros e ingresos de efectivo</CardTitle>
+                  <CardDescription>
+                    Plata que sale o entra del cajón por fuera de las ventas. Suma o resta del esperado.
+                  </CardDescription>
+                  <div className="col-start-2 row-span-2 row-start-1 justify-self-end">
+                    <CashMovementButton defaultType="out" label="Registrar retiro / ingreso" size="sm" />
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex flex-wrap gap-2 text-[12px]">
+                    <span className="rounded-full bg-ok-soft px-2.5 py-1 font-medium text-forest-ink">
+                      Ingresos: +{formatARS(cashInCents)}
+                    </span>
+                    <span className="rounded-full bg-danger-soft px-2.5 py-1 font-medium text-danger">
+                      Retiros: -{formatARS(cashOutCents)}
+                    </span>
+                  </div>
+
+                  {movements.length === 0 ? (
+                    <p className="rounded-xl bg-muted/50 px-4 py-6 text-center text-[12.5px] text-muted-foreground">
+                      Sin movimientos manuales en este turno.
+                    </p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Hora</TableHead>
+                          <TableHead>Tipo</TableHead>
+                          <TableHead>Motivo</TableHead>
+                          <TableHead className="hidden sm:table-cell">Registró</TableHead>
+                          <TableHead className="text-right">Monto</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {movements.map((movement) => (
+                          <TableRow key={movement.id}>
+                            <TableCell className="nums text-muted-foreground">
+                              {formatTime(movement.createdAt, tz)}
                             </TableCell>
-                            <TableCell className="nums text-right text-muted-foreground">{row.count}</TableCell>
-                            <TableCell className="nums text-right font-medium text-ink">
-                              {formatARS(row.totalCents)}
-                            </TableCell>
                             <TableCell>
-                              <div className="flex items-center justify-end gap-2">
-                                <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
-                                  <span
-                                    className="block h-full rounded-full"
-                                    style={{
-                                      width: `${Math.max(2, share)}%`,
-                                      backgroundColor: methodColor(row.method),
-                                    }}
-                                  />
-                                </span>
-                                <span className="nums w-8 text-right text-[11.5px] text-muted-foreground">
-                                  {share}%
-                                </span>
-                              </div>
+                              <Badge variant={movement.type === 'in' ? 'ok' : 'destructive'}>
+                                {movement.type === 'in' ? 'Ingreso' : 'Retiro'}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="max-w-[220px] truncate text-ink" title={movement.reason}>
+                              {movement.reason}
+                            </TableCell>
+                            <TableCell className="hidden text-muted-foreground sm:table-cell">
+                              {movement.actorName ?? movement.actorEmail ?? 'Usuario'}
+                            </TableCell>
+                            <TableCell
+                              className={`nums text-right font-medium ${movement.type === 'in' ? 'text-forest-ink' : 'text-danger'}`}
+                            >
+                              {movement.type === 'in' ? '+' : '-'}
+                              {formatARS(movement.amountCents)}
                             </TableCell>
                           </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
 
             <Card>
               <CardHeader>
                 <CardTitle>Cerrar caja</CardTitle>
-                <CardDescription>Contá el efectivo real. La diferencia aparece al instante.</CardDescription>
+                <CardDescription>Contá el efectivo real del cajón. La diferencia aparece al instante.</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
                 <CloseCashForm expectedCents={expectedCents} />
+                <div className="rounded-xl border border-dashed border-line p-3">
+                  <p className="mb-2 text-[11.5px] text-muted-foreground">
+                    ¿Falta cargar un retiro de último momento? Registralo acá antes de cerrar para que la
+                    diferencia sea real.
+                  </p>
+                  <CashMovementButton
+                    className="w-full"
+                    defaultType="out"
+                    label="Agregar retiro o ingreso antes de cerrar"
+                    size="sm"
+                    variant="outline"
+                  />
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -241,7 +334,9 @@ export default async function CashPage() {
       <Card className="mt-5">
         <CardHeader>
           <CardTitle>Cierres anteriores</CardTitle>
-          <CardDescription>Últimos 8 cierres, con su diferencia.</CardDescription>
+          <CardDescription>
+            Últimos 8 cierres con los montos guardados al cerrar{canViewExpected ? ' (tocá la apertura para ver o imprimir el resumen)' : ''}.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
@@ -265,9 +360,11 @@ export default async function CashPage() {
               ) : (
                 closedRows.map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell className="text-muted-foreground">{formatDateTimeFull(row.openedAt)}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {row.closedAt ? formatDateTimeFull(row.closedAt) : '—'}
+                      {renderDateLink(row.openedAt, row.id)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {row.closedAt ? formatDateTimeFull(row.closedAt, tz) : '—'}
                     </TableCell>
                     <TableCell className="nums text-right">{formatARS(row.expected)}</TableCell>
                     <TableCell className="nums text-right">{formatARS(row.counted)}</TableCell>
@@ -284,7 +381,9 @@ export default async function CashPage() {
                           : `${row.difference > 0 ? '+' : '-'}${formatARS(Math.abs(row.difference))}`}
                       </span>
                     </TableCell>
-                    <TableCell className="max-w-40 truncate text-muted-foreground">{row.notes ?? '—'}</TableCell>
+                    <TableCell className="max-w-40 truncate text-muted-foreground">
+                      {row.notes ?? '—'}
+                    </TableCell>
                   </TableRow>
                 ))
               )}
@@ -295,5 +394,3 @@ export default async function CashPage() {
     </div>
   );
 }
-
-

@@ -79,6 +79,7 @@ services:
       - "${APP_PORT:-3000}:3000"
     environment:
       NODE_ENV: production
+      TZ: America/Argentina/Buenos_Aires
       DATABASE_URL: postgres://${APP_DB_USER:-venta_app}:${APP_DB_PASSWORD:-venta_app}@pgbouncer:6432/${POSTGRES_DB:-venta}
       DIRECT_URL: postgres://${POSTGRES_USER:-venta}:${POSTGRES_PASSWORD:-venta}@postgres:5432/${POSTGRES_DB:-venta}
       AUTH_SECRET: ${AUTH_SECRET:-dev-only-change-me-in-production-32-chars}

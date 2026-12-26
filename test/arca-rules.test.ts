@@ -76,7 +76,8 @@ test('buildAfipQrUrl genera payload base64 conforme a RG 4892/2020', () => {
   });
 
   assert.ok(url.startsWith('https://www.afip.gob.ar/fe/qr/?p='));
-  const encoded = url.replace('https://www.afip.gob.ar/fe/qr/?p=', '');
+  const encoded = new URL(url).searchParams.get('p');
+  assert.ok(encoded);
   const decoded = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
 
   assert.equal(decoded.ver, 1);

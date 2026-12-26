@@ -3,9 +3,12 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { withTenant } from '@/db';
-import { fiscalConfigs, invoices } from '@/db/schema';
+import { fiscalConfigs, invoices, salePayments } from '@/db/schema';
 import { issueCreditNoteForInvoice, issueInvoiceForSale } from '@/lib/arca';
 import { requireActionContext } from '@/lib/auth-context';
+import { userFacingErrorMessage } from '@/lib/error-message';
+import { isRedirectError } from '@/lib/router-errors';
+import { parseMoneyCents } from '@/lib/money-validation';
 import {
   cancelSale,
   registerSale,
@@ -29,6 +32,8 @@ export type CancelSaleResult =
   | { ok: true; saleNumber: number }
   | { ok: false; error: string };
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function revalidateSalesSurfaces() {
   revalidatePath('/');
   revalidatePath('/productos');
@@ -39,59 +44,58 @@ function revalidateSalesSurfaces() {
   revalidatePath('/actividad');
   revalidatePath('/reportes');
   revalidatePath('/facturacion');
+  // Revalida el layout (app) para actualizar el efectivo esperado de Topbar/Sidebar en la misma respuesta.
+  revalidatePath('/', 'layout');
 }
 
 export async function createSale(formData: FormData): Promise<CreateSaleResult> {
-  const ctx = await requireActionContext('sales:create');
-  const tenantId = ctx.tenantId;
-
-  let cart: CartItem[] = [];
   try {
-    cart = JSON.parse(String(formData.get('items') ?? '[]')) as CartItem[];
-  } catch {
-    return { ok: false, error: 'El carrito tiene un formato inválido.' };
-  }
-  if (!Array.isArray(cart) || cart.length === 0) {
-    return { ok: false, error: 'El carrito está vacío.' };
-  }
+    const ctx = await requireActionContext('sales:create');
+    const tenantId = ctx.tenantId;
 
-  let payments: SalePaymentInput[] | undefined;
-  const rawPayments = String(formData.get('payments') ?? '').trim();
-  if (rawPayments) {
+    let cart: CartItem[] = [];
     try {
-      const parsed = JSON.parse(rawPayments) as SalePaymentInput[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        payments = parsed;
-      }
+      cart = JSON.parse(String(formData.get('items') ?? '[]')) as CartItem[];
     } catch {
-      return { ok: false, error: 'Los medios de pago tienen un formato inválido.' };
+      return { ok: false, error: 'El carrito tiene un formato inválido.' };
     }
-  }
+    if (!Array.isArray(cart) || cart.length === 0) {
+      return { ok: false, error: 'El carrito está vacío.' };
+    }
 
-  const rawMethod = String(formData.get('method') ?? 'cash');
-  const method: PaymentMethod = isPaymentMethod(rawMethod) ? rawMethod : 'cash';
+    let payments: SalePaymentInput[] | undefined;
+    const rawPayments = String(formData.get('payments') ?? '').trim();
+    if (rawPayments) {
+      try {
+        const parsed = JSON.parse(rawPayments) as SalePaymentInput[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          payments = parsed;
+        }
+      } catch {
+        return { ok: false, error: 'Los medios de pago tienen un formato inválido.' };
+      }
+    }
 
-  const rawDiscount = String(formData.get('discount') ?? '0').replace(',', '.').trim();
-  const parsedDiscount = rawDiscount === '' ? 0 : Number(rawDiscount);
-  if (!Number.isFinite(parsedDiscount) || parsedDiscount < 0) {
-    return { ok: false, error: 'El descuento debe ser un número mayor o igual a cero.' };
-  }
-  const discountCents = Math.round(parsedDiscount * 100);
+    const rawMethod = String(formData.get('method') ?? 'cash');
+    if (!isPaymentMethod(rawMethod)) {
+      return { ok: false, error: 'Elegí un medio de pago válido.' };
+    }
+    const method: PaymentMethod = rawMethod;
 
-  const rawCashReceived = String(formData.get('cashReceived') ?? '').replace(',', '.').trim();
-  const parsedCashReceived = rawCashReceived === '' ? null : Number(rawCashReceived);
-  if (
-    parsedCashReceived !== null &&
-    (!Number.isFinite(parsedCashReceived) || parsedCashReceived < 0)
-  ) {
-    return { ok: false, error: 'El monto recibido en efectivo es inválido.' };
-  }
-  const cashReceivedCents =
-    parsedCashReceived !== null ? Math.round(parsedCashReceived * 100) : null;
+    const discountCents = parseMoneyCents(formData.get('discount') ?? '0', {
+      label: 'El descuento',
+    });
+    const rawCashReceived = String(formData.get('cashReceived') ?? '').trim();
+    const cashReceivedCents = rawCashReceived
+      ? parseMoneyCents(rawCashReceived, { label: 'El monto recibido' })
+      : null;
 
-  const clientSaleId = String(formData.get('clientSaleId') ?? '').trim() || null;
+    const rawClientSaleId = String(formData.get('clientSaleId') ?? '').trim();
+    if (rawClientSaleId && !UUID_REGEX.test(rawClientSaleId)) {
+      return { ok: false, error: 'El identificador de la venta es inválido. Recargá el ticket e intentá de nuevo.' };
+    }
+    const clientSaleId = rawClientSaleId ? rawClientSaleId.toLowerCase() : null;
 
-  try {
     const sale = await registerSale({
       tenantId,
       userId: ctx.user.id,
@@ -103,27 +107,33 @@ export async function createSale(formData: FormData): Promise<CreateSaleResult> 
       clientSaleId,
     });
 
-    // Optional automatic ARCA invoicing (best-effort; never blocks checkout).
-    try {
-      const [fiscal] = await withTenant(tenantId, (tx) =>
+    // Datos reales persistidos (pagos por medio + config fiscal) en una sola transacción.
+    const [persistedPayments, fiscalRows] = await withTenant(tenantId, async (tx) =>
+      Promise.all([
+        tx
+          .select({ method: salePayments.method, amountCents: salePayments.amountCents })
+          .from(salePayments)
+          .where(and(eq(salePayments.tenantId, tenantId), eq(salePayments.saleId, sale.id))),
         tx
           .select({ autoIssueOnSale: fiscalConfigs.autoIssueOnSale })
           .from(fiscalConfigs)
           .where(eq(fiscalConfigs.tenantId, tenantId))
           .limit(1),
-      );
-      if (fiscal?.autoIssueOnSale) {
+      ]),
+    );
+
+    // Optional automatic ARCA invoicing (best-effort; never blocks checkout).
+    try {
+      if (fiscalRows[0]?.autoIssueOnSale) {
         await issueInvoiceForSale({ tenantId, userId: ctx.user.id, saleId: sale.id });
       }
     } catch {
       // Errors are queued or retried manually in /facturacion.
     }
 
-    const cashDueCents = payments
-      ? payments.filter((p) => p.method === 'cash').reduce((sum, p) => sum + p.amountCents, 0)
-      : method === 'cash'
-        ? sale.totalCents
-        : 0;
+    const cashDueCents = persistedPayments
+      .filter((p) => p.method === 'cash')
+      .reduce((sum, p) => sum + p.amountCents, 0);
     const changeCents =
       cashReceivedCents !== null && cashDueCents > 0
         ? Math.max(0, cashReceivedCents - cashDueCents)
@@ -139,7 +149,8 @@ export async function createSale(formData: FormData): Promise<CreateSaleResult> 
       changeCents,
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'No se pudo registrar la venta.';
+    if (isRedirectError(error)) throw error;
+    const message = userFacingErrorMessage(error, 'No se pudo registrar la venta. Revisá el carrito.');
     return { ok: false, error: message };
   }
 }
@@ -151,18 +162,18 @@ export async function createSale(formData: FormData): Promise<CreateSaleResult> 
 export async function createSaleInline(formData: FormData) {
   const result = await createSale(formData);
   if (!result.ok) throw new Error(result.error);
-  return { number: result.saleNumber, totalCents: result.totalCents };
+  return { number: result.saleNumber, totalCents: result.totalCents, saleId: result.saleId, changeCents: result.changeCents };
 }
 
 export async function cancelSaleAction(formData: FormData): Promise<CancelSaleResult> {
-  const ctx = await requireActionContext('sales:cancel');
-  const saleId = String(formData.get('saleId') ?? '').trim();
-  const reason = String(formData.get('reason') ?? '').trim();
-
-  if (!saleId) return { ok: false, error: 'Venta inválida.' };
-  if (!reason) return { ok: false, error: 'Indicá el motivo de la anulación.' };
-
   try {
+    const ctx = await requireActionContext('sales:cancel');
+    const saleId = String(formData.get('saleId') ?? '').trim();
+    const reason = String(formData.get('reason') ?? '').trim();
+
+    if (!saleId || !UUID_REGEX.test(saleId)) return { ok: false, error: 'Venta inválida.' };
+    if (!reason) return { ok: false, error: 'Indicá el motivo de la anulación.' };
+
     const result = await cancelSale({
       tenantId: ctx.tenantId,
       userId: ctx.user.id,
@@ -199,9 +210,13 @@ export async function cancelSaleAction(formData: FormData): Promise<CancelSaleRe
     }
 
     revalidateSalesSurfaces();
+    revalidatePath(`/ventas/${saleId}/ticket`);
     return { ok: true, saleNumber: result.number };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'No se pudo anular la venta.';
-    return { ok: false, error: message };
+    if (isRedirectError(error)) throw error;
+    return {
+      ok: false,
+      error: userFacingErrorMessage(error, 'No se pudo anular la venta. Verificá que no esté anulada previamente.'),
+    };
   }
 }

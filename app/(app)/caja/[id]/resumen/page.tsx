@@ -13,7 +13,7 @@ import { withTenant } from '@/db';
 import { cashSessions, tenants, users } from '@/db/schema';
 import { requirePageContext } from '@/lib/auth-context';
 import { movementsInSession, salesInSession, summarizeCashSession } from '@/lib/cash';
-import { formatARS } from '@/lib/format';
+import { formatARS, formatDateTime } from '@/lib/format';
 import { PAYMENT_METHOD_LABELS } from '@/lib/pos';
 
 export const instant = false;
@@ -105,11 +105,11 @@ export default async function CashSessionSummaryPage({
               <p className="font-medium text-foreground">
                 Cajero: {session.cashierName ?? session.cashierEmail ?? 'Usuario'}
               </p>
-              <p>Apertura: {session.openedAt.toLocaleString('es-AR', { timeZone: tz })}</p>
+              <p>Apertura: {formatDateTime(session.openedAt, tz)}</p>
               <p>
                 Cierre:{' '}
                 {session.closedAt
-                  ? session.closedAt.toLocaleString('es-AR', { timeZone: tz })
+                  ? formatDateTime(session.closedAt, tz)
                   : 'Turno abierto'}
               </p>
             </div>

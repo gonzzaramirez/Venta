@@ -2,7 +2,7 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { eq } from 'drizzle-orm';
-import { db } from '../db';
+import { db, withTenant } from '../db';
 import {
   products,
   saleItems,
@@ -16,42 +16,42 @@ import { cancelSale, registerSale } from '../lib/sales';
 
 const tenantIds: string[] = [];
 const userIds: string[] = [];
-const productIds: string[] = [];
-const saleIds: string[] = [];
 
+// Borrado por tenant: las FK ON DELETE CASCADE limpian ventas, pagos, ítems, movimientos y productos.
 afterEach(async () => {
-  for (const saleId of saleIds) {
-    await db.delete(salePayments).where(eq(salePayments.saleId, saleId));
-    await db.delete(stockMovements).where(eq(stockMovements.saleId, saleId));
-    await db.delete(saleItems).where(eq(saleItems.saleId, saleId));
-    await db.delete(sales).where(eq(sales.id, saleId));
+  for (const id of tenantIds.splice(0)) {
+    await db.delete(tenants).where(eq(tenants.id, id));
   }
-  for (const id of productIds) await db.delete(products).where(eq(products.id, id));
-  for (const id of userIds) await db.delete(users).where(eq(users.id, id));
-  for (const id of tenantIds) await db.delete(tenants).where(eq(tenants.id, id));
-  tenantIds.length = userIds.length = productIds.length = saleIds.length = 0;
+  for (const id of userIds.splice(0)) {
+    await db.delete(users).where(eq(users.id, id));
+  }
 });
 
 async function fixture(stock: string) {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const [tenant] = await db.insert(tenants).values({ slug: suffix, name: 'Test' }).returning();
+  tenantIds.push(tenant.id);
+
   const [user] = await db
     .insert(users)
     .values({ googleSub: suffix, email: `${suffix}@example.com`, name: 'Tester', imageUrl: null })
     .returning();
-  const [product] = await db
-    .insert(products)
-    .values({
-      tenantId: tenant.id,
-      name: 'Producto',
-      purchasePriceCents: 750,
-      salePriceCents: 1250,
-      stockQuantity: stock,
-    })
-    .returning();
-  tenantIds.push(tenant.id);
   userIds.push(user.id);
-  productIds.push(product.id);
+
+  // Producto dentro de withTenant para respetar RLS con rol venta_app (NOBYPASSRLS).
+  const [product] = await withTenant(tenant.id, (tx) =>
+    tx
+      .insert(products)
+      .values({
+        tenantId: tenant.id,
+        name: 'Producto',
+        purchasePriceCents: 750,
+        salePriceCents: 1250,
+        stockQuantity: stock,
+      })
+      .returning(),
+  );
+
   return { tenant, user, product };
 }
 
@@ -64,25 +64,29 @@ test('a sale records totals, payment, items and reduces stock', async () => {
     method: 'cash',
     discountCents: 100,
   });
-  saleIds.push(sale.id);
 
   assert.equal(sale.subtotalCents, 2500);
   assert.equal(sale.discountCents, 100);
   assert.equal(sale.totalCents, 2400);
 
-  const [updated] = await db.select().from(products).where(eq(products.id, product.id));
+  const [updated, items, payments, movements] = await withTenant(tenant.id, async (tx) => {
+    const [p] = await tx.select().from(products).where(eq(products.id, product.id));
+    const it = await tx.select().from(saleItems).where(eq(saleItems.saleId, sale.id));
+    const pay = await tx.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
+    const mov = await tx.select().from(stockMovements).where(eq(stockMovements.saleId, sale.id));
+    return [p, it, pay, mov] as const;
+  });
+
+  assert.ok(updated);
   assert.equal(Number(updated.stockQuantity), 3);
 
-  const items = await db.select().from(saleItems).where(eq(saleItems.saleId, sale.id));
   assert.equal(items.length, 1);
   assert.equal(items[0].nameSnapshot, 'Producto');
   assert.equal(items[0].unitCostCents, 750);
 
-  const payments = await db.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
   assert.equal(payments.length, 1);
   assert.equal(payments[0].amountCents, 2400);
 
-  const movements = await db.select().from(stockMovements).where(eq(stockMovements.saleId, sale.id));
   assert.equal(movements.length, 1);
   assert.equal(Number(movements[0].balanceAfter), 3);
 });
@@ -100,9 +104,13 @@ test('insufficient stock rejects the sale without writing anything', async () =>
     /Stock insuficiente/,
   );
 
-  const rows = await db.select().from(sales).where(eq(sales.tenantId, tenant.id));
+  const [rows, unchanged] = await withTenant(tenant.id, async (tx) => {
+    const s = await tx.select().from(sales).where(eq(sales.tenantId, tenant.id));
+    const [p] = await tx.select().from(products).where(eq(products.id, product.id));
+    return [s, p] as const;
+  });
   assert.equal(rows.length, 0);
-  const [unchanged] = await db.select().from(products).where(eq(products.id, product.id));
+  assert.ok(unchanged);
   assert.equal(Number(unchanged.stockQuantity), 1);
 });
 
@@ -124,7 +132,6 @@ test('mixed payments, free items, idempotent clientSaleId and cancellation resto
     discountCents: 0,
     clientSaleId,
   });
-  saleIds.push(sale.id);
 
   assert.equal(sale.totalCents, 3000);
 
@@ -139,11 +146,14 @@ test('mixed payments, free items, idempotent clientSaleId and cancellation resto
   });
   assert.equal(retry.id, sale.id);
 
-  const [afterSale] = await db.select().from(products).where(eq(products.id, product.id));
-  assert.equal(Number(afterSale.stockQuantity), 8);
-
-  const payments = await db.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
-  assert.equal(payments.length, 2);
+  const afterSale = await withTenant(tenant.id, async (tx) => {
+    const [p] = await tx.select().from(products).where(eq(products.id, product.id));
+    const payments = await tx.select().from(salePayments).where(eq(salePayments.saleId, sale.id));
+    return { product: p, payments };
+  });
+  assert.ok(afterSale.product);
+  assert.equal(Number(afterSale.product.stockQuantity), 8);
+  assert.equal(afterSale.payments.length, 2);
 
   // Cancel sale restores stock back to 10.
   await cancelSale({
@@ -153,6 +163,9 @@ test('mixed payments, free items, idempotent clientSaleId and cancellation resto
     reason: 'Devolución en prueba',
   });
 
-  const [afterCancel] = await db.select().from(products).where(eq(products.id, product.id));
-  assert.equal(Number(afterCancel.stockQuantity), 10);
+  const afterCancel = await withTenant(tenant.id, (tx) =>
+    tx.select().from(products).where(eq(products.id, product.id)),
+  );
+  assert.ok(afterCancel[0]);
+  assert.equal(Number(afterCancel[0].stockQuantity), 10);
 });

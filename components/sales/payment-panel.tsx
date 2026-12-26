@@ -4,7 +4,7 @@ import { Plus, Split, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { MoneyInput } from '@/components/ui/money-input';
-import { formatARS } from '@/lib/format';
+import { centsFromInput, formatARS } from '@/lib/format';
 import { computeChangeCents, type PaymentMethod } from '@/lib/sales-validation';
 
 export const POS_PAYMENT_METHODS: Array<{ value: PaymentMethod; label: string; key: string }> = [
@@ -31,11 +31,7 @@ export type SplitPaymentLine = {
 const QUICK_CASH_BILLS = [1000, 2000, 5000, 10000, 20000];
 
 export function parsePesosToCents(raw: string): number {
-  const normalized = raw.replace(',', '.').trim();
-  if (!normalized) return 0;
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  return Math.round(parsed * 100);
+  return centsFromInput(raw);
 }
 
 export function PaymentPanel({
@@ -158,7 +154,7 @@ export function PaymentPanel({
             <div className="flex items-center gap-2" key={line.id}>
               <select
                 aria-label="Medio de pago"
-                className="h-9 flex-1 rounded-[10px] border border-input bg-paper px-2.5 text-sm text-foreground"
+                className="h-9 min-w-0 flex-1 rounded-[10px] border border-input bg-paper px-2 text-[12.5px] text-foreground"
                 onChange={(event) =>
                   updateLine(line.id, { method: event.target.value as PaymentMethod })
                 }
@@ -172,7 +168,7 @@ export function PaymentPanel({
               </select>
               <MoneyInput
                 aria-label="Monto del medio de pago"
-                className="h-9 w-28 text-right font-mono"
+                className="h-9 w-24 shrink-0 text-right font-mono"
                 onValueChange={(next) => updateLine(line.id, { amount: next })}
                 placeholder="0,00"
                 value={line.amount}

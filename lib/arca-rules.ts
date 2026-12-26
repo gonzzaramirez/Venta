@@ -1,3 +1,5 @@
+import { argentinaDateKey } from '@/lib/format';
+
 export type TaxCondition =
   | 'monotributo'
   | 'responsable_inscripto'
@@ -93,7 +95,8 @@ export function buildAfipQrUrl(input: {
 }): string {
   const payload = {
     ver: 1,
-    fecha: input.issuedAt.toISOString().slice(0, 10),
+    // Fecha local argentina (no UTC: después de las 21:00 ART ya es otro día en ISO UTC).
+    fecha: argentinaDateKey(input.issuedAt),
     cuit: Number(normalizeCuit(input.emitterCuit) || '0'),
     ptoVta: input.pointOfSale,
     tipoCmp: input.cbteTipo,
@@ -107,5 +110,6 @@ export function buildAfipQrUrl(input: {
     codAut: Number(input.cae.replace(/\D/g, '') || '0'),
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
-  return `https://www.afip.gob.ar/fe/qr/?p=${encoded}`;
+  // encodeURIComponent evita que un '+' del base64 se interprete como espacio en el query string.
+  return `https://www.afip.gob.ar/fe/qr/?p=${encodeURIComponent(encoded)}`;
 }

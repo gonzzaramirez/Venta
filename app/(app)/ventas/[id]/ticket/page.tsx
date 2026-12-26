@@ -3,30 +3,40 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { ArrowLeft, MessageCircle } from 'lucide-react';
+import { AutoPrint } from '@/components/print/auto-print';
 import { PrintButton } from '@/components/print/print-button';
+import { CancelSaleButton } from '@/components/sales/cancel-sale-dialog';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { withTenant } from '@/db';
-import { saleItems, salePayments, sales, tenants, users } from '@/db/schema';
+import { auditLog, saleItems, salePayments, sales, tenants, users } from '@/db/schema';
+import { hasPermission } from '@/lib/permissions';
 import { requirePageContext } from '@/lib/auth-context';
-import { formatARS, formatNumber } from '@/lib/format';
+import { formatARSExact, formatDateTime, formatNumber } from '@/lib/format';
 import { PAYMENT_METHOD_LABELS } from '@/lib/pos';
 
 export const instant = false;
 
 export default async function SaleTicketPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ autoPrint?: string }>;
 }) {
   await connection();
-  const [{ id }, ctx] = await Promise.all([params, requirePageContext('sales:view')]);
+  const [{ id }, { autoPrint }, ctx] = await Promise.all([
+    params,
+    searchParams,
+    requirePageContext('sales:view'),
+  ]);
   const tenantId = ctx.tenantId;
   const tz = ctx.timezone;
+  const canCancel = hasPermission(ctx.role, 'sales:cancel');
 
-  const [[tenant], [sale], items, payments] = await Promise.all([
+  const [[tenant], [sale], items, payments, auditRows] = await Promise.all([
     withTenant(tenantId, (tx) =>
       tx
         .select({
@@ -69,11 +79,30 @@ export default async function SaleTicketPage({
         .from(salePayments)
         .where(and(eq(salePayments.saleId, id), eq(salePayments.tenantId, tenantId))),
     ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({ metadata: auditLog.metadata })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.tenantId, tenantId),
+            eq(auditLog.action, 'sale.created'),
+            eq(auditLog.entity, 'sale'),
+            eq(auditLog.entityId, id),
+          ),
+        )
+        .limit(1),
+    ),
   ]);
 
   if (!sale) notFound();
 
-  const dateText = sale.soldAt.toLocaleString('es-AR', { timeZone: tz });
+  const meta = (auditRows[0]?.metadata ?? {}) as Record<string, unknown>;
+  const cashReceivedMeta = typeof meta.cashReceivedCents === 'number' ? meta.cashReceivedCents : null;
+  const changeMeta =
+    typeof meta.changeCents === 'number' ? meta.changeCents : cashReceivedMeta !== null ? 0 : null;
+
+  const dateText = formatDateTime(sale.soldAt, tz);
   const tenantName = tenant?.name ?? ctx.tenant.name;
   const whatsappLines = [
     `*${tenantName}*`,
@@ -82,17 +111,23 @@ export default async function SaleTicketPage({
     '',
     ...items.map(
       (item) =>
-        `• ${item.nameSnapshot} × ${formatNumber(Number(item.quantity))} — ${formatARS(item.subtotalCents)}`,
+        `• ${item.nameSnapshot} × ${formatNumber(Number(item.quantity))} — ${formatARSExact(item.subtotalCents)}`,
     ),
     '',
-    ...(sale.discountCents > 0 ? [`Descuento: -${formatARS(sale.discountCents)}`] : []),
-    `*Total: ${formatARS(sale.totalCents)}*`,
-    `Pago: ${payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method] ?? p.method} (${formatARS(p.amountCents)})`).join(', ')}`,
+    ...(sale.discountCents > 0 ? [`Descuento: -${formatARSExact(sale.discountCents)}`] : []),
+    `*Total: ${formatARSExact(sale.totalCents)}*`,
+    `Pago: ${payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method] ?? p.method} (${formatARSExact(p.amountCents)})`).join(', ')}`,
+    ...(cashReceivedMeta !== null && cashReceivedMeta > 0
+      ? [`Recibido: ${formatARSExact(cashReceivedMeta)} · Vuelto: ${formatARSExact(changeMeta ?? 0)}`]
+      : []),
+    ...(sale.status === 'cancelled' ? ['*ESTA VENTA FUE ANULADA*'] : []),
   ];
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappLines.join('\n'))}`;
 
   return (
     <div className="mx-auto max-w-md space-y-4">
+      <AutoPrint enabled={autoPrint === '1'} />
+
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
         <Link
           className={buttonVariants({ size: 'sm', variant: 'outline' })}
@@ -101,7 +136,16 @@ export default async function SaleTicketPage({
           <ArrowLeft />
           Volver
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {sale.status !== 'cancelled' && canCancel ? (
+            <CancelSaleButton
+              saleId={sale.id}
+              saleNumber={sale.number}
+              size="sm"
+              totalCents={sale.totalCents}
+              variant="destructive"
+            />
+          ) : null}
           <a
             className={buttonVariants({ size: 'sm', variant: 'outline' })}
             href={whatsappUrl}
@@ -111,11 +155,11 @@ export default async function SaleTicketPage({
             <MessageCircle className="size-4" />
             WhatsApp
           </a>
-          <PrintButton />
+          <PrintButton label="Imprimir" />
         </div>
       </div>
 
-      <Card className="bg-paper print:border-0 print:shadow-none">
+      <Card className="ticket-paper bg-paper print:border-0 print:shadow-none">
         <CardContent className="space-y-4 p-6 font-mono text-xs text-obsidian print:p-2">
           <div className="space-y-1 text-center">
             <p className="font-sans text-lg font-black tracking-[-0.03em]">{tenantName}</p>
@@ -154,10 +198,10 @@ export default async function SaleTicketPage({
                 <div className="min-w-0 flex-1">
                   <p className="font-sans text-xs font-medium">{item.nameSnapshot}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {formatNumber(Number(item.quantity))} × {formatARS(item.unitPriceCents)}
+                    {formatNumber(Number(item.quantity))} × {formatARSExact(item.unitPriceCents)}
                   </p>
                 </div>
-                <span className="shrink-0 tabular-nums">{formatARS(item.subtotalCents)}</span>
+                <span className="shrink-0 tabular-nums">{formatARSExact(item.subtotalCents)}</span>
               </div>
             ))}
           </div>
@@ -167,17 +211,17 @@ export default async function SaleTicketPage({
           <div className="space-y-1">
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal</span>
-              <span className="tabular-nums">{formatARS(sale.subtotalCents)}</span>
+              <span className="tabular-nums">{formatARSExact(sale.subtotalCents)}</span>
             </div>
             {sale.discountCents > 0 ? (
               <div className="flex justify-between text-muted-foreground">
                 <span>Descuento</span>
-                <span className="tabular-nums">-{formatARS(sale.discountCents)}</span>
+                <span className="tabular-nums">-{formatARSExact(sale.discountCents)}</span>
               </div>
             ) : null}
             <div className="flex justify-between pt-1 text-base font-bold">
               <span>TOTAL</span>
-              <span className="tabular-nums">{formatARS(sale.totalCents)}</span>
+              <span className="tabular-nums">{formatARSExact(sale.totalCents)}</span>
             </div>
           </div>
 
@@ -188,9 +232,21 @@ export default async function SaleTicketPage({
             {payments.map((payment) => (
               <div className="flex justify-between" key={payment.id}>
                 <span>{PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}</span>
-                <span className="tabular-nums">{formatARS(payment.amountCents)}</span>
+                <span className="tabular-nums">{formatARSExact(payment.amountCents)}</span>
               </div>
             ))}
+            {cashReceivedMeta !== null && cashReceivedMeta > 0 ? (
+              <>
+                <div className="flex justify-between pt-1 text-muted-foreground">
+                  <span>Efectivo recibido</span>
+                  <span className="tabular-nums">{formatARSExact(cashReceivedMeta)}</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Vuelto</span>
+                  <span className="tabular-nums">{formatARSExact(changeMeta ?? 0)}</span>
+                </div>
+              </>
+            ) : null}
           </div>
 
           <p className="pt-2 text-center text-[11px] text-muted-foreground">

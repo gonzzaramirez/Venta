@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, lte, notInArray } from 'drizzle-orm';
+import { and, desc, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { connection } from 'next/server';
 import { Download, FileCheck2, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -27,7 +27,7 @@ import {
 } from '@/lib/arca-rules';
 import { requirePageContext } from '@/lib/auth-context';
 import { resolveDateRange } from '@/lib/date-range';
-import { formatARS } from '@/lib/format';
+import { formatARS, formatDateNumeric, formatDateTime } from '@/lib/format';
 import { hasPermission } from '@/lib/permissions';
 
 export const instant = false;
@@ -45,9 +45,11 @@ export default async function BillingPage({
   const canCancel = hasPermission(ctx.role, 'sales:cancel');
   const range = resolveDateRange(params, tz, 'month');
 
+  // Fecha fiscal en hora argentina: para emitidas manda la fecha del CAE (issuedAt).
+  const invoiceDateExpr = sql`coalesce(${invoices.issuedAt}, ${invoices.createdAt})`;
   const invConds = [eq(invoices.tenantId, tenantId)];
-  if (range.fromDate) invConds.push(gte(invoices.createdAt, range.fromDate));
-  if (range.toDate) invConds.push(lte(invoices.createdAt, range.toDate));
+  if (range.fromDate) invConds.push(sql`${invoiceDateExpr} >= ${range.fromDate}`);
+  if (range.toDate) invConds.push(sql`${invoiceDateExpr} <= ${range.toDate}`);
 
   const [[config], invoiceRows, allInvoicedSaleIds] = await Promise.all([
     withTenant(tenantId, (tx) =>
@@ -77,7 +79,7 @@ export default async function BillingPage({
         .from(invoices)
         .innerJoin(sales, eq(invoices.saleId, sales.id))
         .where(and(...invConds))
-        .orderBy(desc(invoices.createdAt))
+        .orderBy(desc(invoices.issuedAt), desc(invoices.createdAt))
         .limit(100),
     ),
     withTenant(tenantId, (tx) =>
@@ -359,7 +361,7 @@ export default async function BillingPage({
                         <p className="text-xs text-muted-foreground">Venta #{inv.saleNumber}</p>
                       </TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
-                        {(inv.issuedAt ?? inv.createdAt).toLocaleString('es-AR', { timeZone: tz })}
+                        {formatDateTime(inv.issuedAt ?? inv.createdAt, tz)}
                       </TableCell>
                       <TableCell>{inv.customerName ?? 'Consumidor Final'}</TableCell>
                       <TableCell className="font-mono text-xs tabular-nums">
@@ -368,7 +370,7 @@ export default async function BillingPage({
                             <p>{inv.cae}</p>
                             {inv.caeExpiresAt ? (
                               <p className="text-[11px] text-muted-foreground">
-                                Vto {inv.caeExpiresAt.toLocaleDateString('es-AR', { timeZone: tz })}
+                                Vto {formatDateNumeric(inv.caeExpiresAt, tz)}
                               </p>
                             ) : null}
                           </div>

@@ -2,39 +2,51 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
-import { Minus, Plus, ScanLine, Trash2 } from 'lucide-react';
-import { createSaleInline } from '@/app/actions/sales';
-import { Button } from '@/components/ui/button';
+import Link from 'next/link';
+import { Minus, Plus, Printer, ScanLine, Trash2, X } from 'lucide-react';
+import { createSale } from '@/app/actions/sales';
+import { CashMovementButton } from '@/components/cash/cash-movement-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import {
+  PaymentPanel,
+  POS_PAYMENT_METHODS,
+  type SplitPaymentLine,
+} from '@/components/sales/payment-panel';
+import { WeightDialog } from '@/components/sales/weight-dialog';
+import {
+  centsFromInput,
   formatARS,
-  formatNumber,
   formatQuantity,
   formatUnitPrice,
-  centsFromInput,
   isWeightUnit,
+  methodLabel,
 } from '@/lib/format';
-import { WeightDialog } from '@/components/sales/weight-dialog';
-import { notify, notifyError } from '@/lib/toast';
+import { computeChangeCents, type PaymentMethod } from '@/lib/sales-validation';
+import { formatStockQty, getStockStatus } from '@/lib/stock-status';
 import type { PosProduct } from '@/lib/pos';
+import { notify, notifyError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
 type CartLine = PosProduct & { quantity: number };
 
-const paymentMethods = [
-  { value: 'cash', label: 'Efectivo', key: 'F1', color: '#5fbf35' },
-  { value: 'debit', label: 'Débito', key: 'F2', color: '#2f7fd0' },
-  { value: 'credit', label: 'Crédito', key: 'F3', color: '#6f5bd6' },
-  { value: 'transfer', label: 'Transfer.', key: 'F4', color: '#12a08d' },
-  { value: 'mercadopago', label: 'M. Pago', key: 'F5', color: '#33b3e8' },
-  { value: 'other', label: 'Otro', key: 'F6', color: '#8a9583' },
-];
+type LastSale = {
+  saleId: string;
+  number: number;
+  totalCents: number;
+  changeCents: number;
+};
 
 function available(product: PosProduct) {
   return !product.trackStock || Number(product.stockQuantity) > 0;
+}
+
+function toMoneyInputString(cents: number) {
+  return (cents / 100).toFixed(2);
 }
 
 export function QuickSale({
@@ -50,32 +62,46 @@ export function QuickSale({
   const [highlight, setHighlight] = useState(0);
   const [category, setCategory] = useState('all');
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [method, setMethod] = useState('cash');
+  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [splitEnabled, setSplitEnabled] = useState(false);
+  const [splitLines, setSplitLines] = useState<SplitPaymentLine[]>([]);
   const [discount, setDiscount] = useState('0');
   const [received, setReceived] = useState('');
   const [weighing, setWeighing] = useState<{ product: PosProduct; replace: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastSale, setLastSale] = useState<LastSale | null>(null);
   const [pending, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
+  const inFlightRef = useRef(false);
+  const clientSaleIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     searchRef.current?.focus();
   }, []);
 
+  const focusSearch = () => {
+    searchRef.current?.focus();
+  };
 
   const categoryNames = useMemo(
     () =>
       Array.from(
-        new Set(products.map((product) => product.categoryName).filter((name): name is string => Boolean(name))),
+        new Set(
+          products
+            .map((product) => product.categoryName)
+            .filter((name): name is string => Boolean(name)),
+        ),
       ),
     [products],
   );
 
-  const favorites = useMemo(() => products.filter((product) => product.quickSale).slice(0, 9), [products]);
+  const favorites = useMemo(
+    () => products.filter((product) => product.quickSale).slice(0, 9),
+    [products],
+  );
 
   const results = useMemo(() => {
-    const pool =
-      category === 'all' ? products : products.filter((product) => product.categoryName === category);
+    const pool = category === 'all' ? products : products.filter((product) => product.categoryName === category);
     const query = search.trim().toLowerCase();
     if (!query) return favorites.filter((p) => category === 'all' || p.categoryName === category);
     const exact = pool.find((product) => product.barcode?.toLowerCase() === query);
@@ -91,118 +117,297 @@ export function QuickSale({
   const activeIndex = Math.min(highlight, Math.max(0, results.length - 1));
   const searching = search.trim().length > 0;
 
+  const warnStockLimit = (product: PosProduct) => {
+    const availableStock = product.trackStock ? Number(product.stockQuantity) : 0;
+    const msg = `${product.name}: llegaste al límite de stock (${formatStockQty(availableStock)} disponibles). No se agregó más.`;
+    setError(msg);
+    notify('Límite de stock alcanzado', msg, 'warning');
+    setSearch('');
+    setHighlight(0);
+    focusSearch();
+  };
+
   const add = (product: PosProduct) => {
-    if (!available(product)) return;
-    setError(null);
+    if (!available(product)) {
+      warnStockLimit(product);
+      return;
+    }
     if (isWeightUnit(product.unit)) {
       setWeighing({ product, replace: false });
       return;
     }
+    const existing = cart.find((item) => item.id === product.id);
+    const max = product.trackStock ? Number(product.stockQuantity) : Number.POSITIVE_INFINITY;
+    if (existing && existing.quantity + 1 > max) {
+      warnStockLimit(product);
+      return;
+    }
+
     setCart((current) => {
       const line = current.find((item) => item.id === product.id);
       if (line) {
-        const max = product.trackStock ? Number(product.stockQuantity) : Number.POSITIVE_INFINITY;
-        if (line.quantity >= max) return current;
         return current.map((item) =>
           item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item,
         );
       }
       return [...current, { ...product, quantity: 1 }];
     });
+    setError(null);
     setSearch('');
     setHighlight(0);
-    searchRef.current?.focus();
+    focusSearch();
   };
 
-  /** Carga un peso (o litros) y arma la línea del ticket. */
+  /** Carga un peso (o litros) y arma la línea del ticket en la unidad del producto. */
   const confirmWeight = (quantity: number) => {
-    if (!weighing) return;
+    if (!weighing || quantity <= 0) return;
     const product = weighing.product;
     const max = product.trackStock ? Number(product.stockQuantity) : Number.POSITIVE_INFINITY;
-    const next = Math.min(quantity, max);
-    if (next <= 0) return;
+    const existing = cart.find((item) => item.id === product.id);
+    const requestedTotal = weighing.replace || !existing ? quantity : existing.quantity + quantity;
+
+    if (product.trackStock && requestedTotal > max + 1e-9) {
+      const msg = `${product.name}: pediste más de lo disponible (${formatQuantity(max, product.unit)} en stock).`;
+      setError(msg);
+      notify('Stock insuficiente', msg, 'warning');
+      return;
+    }
+
     setCart((current) => {
       const line = current.find((item) => item.id === product.id);
-      if (!line) return [...current, { ...product, quantity: next }];
+      if (!line) return [...current, { ...product, quantity }];
       return current.map((item) =>
         item.id === product.id
-          ? { ...item, quantity: weighing.replace ? next : Math.min(item.quantity + next, max) }
+          ? { ...item, quantity: weighing.replace ? quantity : item.quantity + quantity }
           : item,
       );
     });
+    setError(null);
     setWeighing(null);
     setSearch('');
     setHighlight(0);
-    searchRef.current?.focus();
+    focusSearch();
   };
 
-  const remove = (id: string) => setCart((current) => current.filter((item) => item.id !== id));
+  const remove = (id: string) => {
+    const next = cart.filter((item) => item.id !== id);
+    setCart(next);
+    if (next.length === 0) clientSaleIdRef.current = null;
+    focusSearch();
+  };
 
   const changeQuantity = (id: string, delta: number) => {
+    const target = cart.find((item) => item.id === id);
+    if (target && delta > 0 && target.trackStock) {
+      const max = Number(target.stockQuantity);
+      if (target.quantity + delta > max) {
+        warnStockLimit(target);
+        return;
+      }
+    }
     setCart((current) =>
       current
-        .map((item) => {
-          if (item.id !== id) return item;
-          const max = item.trackStock ? Number(item.stockQuantity) : Number.POSITIVE_INFINITY;
-          return { ...item, quantity: Math.min(item.quantity + delta, max) };
-        })
+        .map((item) => (item.id === id ? { ...item, quantity: item.quantity + delta } : item))
         .filter((item) => item.quantity > 0),
     );
+    focusSearch();
   };
 
-  const subtotalCents = cart.reduce((sum, line) => sum + line.salePriceCents * line.quantity, 0);
+  const clearCart = () => {
+    setCart([]);
+    setDiscount('0');
+    setReceived('');
+    setSplitEnabled(false);
+    setSplitLines([]);
+    clientSaleIdRef.current = null;
+    setError(null);
+    focusSearch();
+  };
+
+  const handleToggleSplit = () => {
+    if (!splitEnabled) {
+      setSplitEnabled(true);
+      if (splitLines.length < 2) {
+        const cashSeed = Math.floor(totalCents / 200) * 100;
+        setSplitLines([
+          { id: 'split-cash', method: 'cash', amount: toMoneyInputString(cashSeed) },
+          {
+            id: 'split-rest',
+            method: 'mercadopago',
+            amount: toMoneyInputString(totalCents - cashSeed),
+          },
+        ]);
+      }
+    } else {
+      setSplitEnabled(false);
+    }
+  };
+
+  const subtotalCents = cart.reduce(
+    (sum, line) => sum + Math.round(line.salePriceCents * line.quantity),
+    0,
+  );
   const discountCents = Math.max(0, centsFromInput(discount));
+  const discountTooHigh = discountCents > subtotalCents;
   const totalCents = Math.max(0, subtotalCents - discountCents);
   const unitCount = cart.length;
-  const receivedCents = centsFromInput(received);
-  const changeCents = method === 'cash' && receivedCents > totalCents ? receivedCents - totalCents : 0;
-  const methodLabel = paymentMethods.find((item) => item.value === method)?.label ?? 'Efectivo';
+
+  const normalizedSplitPayments = splitLines
+    .map((line) => ({ method: line.method, amountCents: centsFromInput(line.amount) }))
+    .filter((p) => p.amountCents > 0);
+  const splitSumCents = normalizedSplitPayments.reduce((sum, p) => sum + p.amountCents, 0);
+  const paymentsBalanced =
+    !splitEnabled ||
+    (splitSumCents === totalCents && (totalCents === 0 || normalizedSplitPayments.length > 0));
+
+  const cashDueCents = splitEnabled
+    ? normalizedSplitPayments
+        .filter((p) => p.method === 'cash')
+        .reduce((sum, p) => sum + p.amountCents, 0)
+    : method === 'cash'
+      ? totalCents
+      : 0;
+
+  const receivedCents = received.trim() ? centsFromInput(received) : null;
+  const { missingCents } = computeChangeCents(cashDueCents, receivedCents ?? 0);
+  const cashShortfallCents = receivedCents !== null && missingCents > 0 ? missingCents : 0;
+
+  const paymentSummaryLabel = splitEnabled ? 'Pago mixto' : methodLabel(method);
+
+  const canSubmit =
+    cart.length > 0 &&
+    !pending &&
+    !weighing &&
+    !discountTooHigh &&
+    paymentsBalanced &&
+    cashShortfallCents === 0;
 
   const submit = () => {
-    if (!cart.length || pending) return;
+    if (inFlightRef.current || pending) return;
+
+    if (cart.length === 0) {
+      setError('El ticket está vacío. Agregá productos antes de cobrar.');
+      return;
+    }
+    if (discountTooHigh) {
+      setError('El descuento no puede ser mayor al subtotal del ticket.');
+      return;
+    }
+    if (!paymentsBalanced) {
+      const diff = totalCents - splitSumCents;
+      setError(
+        diff > 0
+          ? `Faltan ${formatARS(diff)} en los medios de pago del pago mixto.`
+          : `Sobran ${formatARS(Math.abs(diff))} en los medios de pago del pago mixto.`,
+      );
+      return;
+    }
+    if (cashShortfallCents > 0) {
+      setError(`El efectivo recibido no alcanza: faltan ${formatARS(cashShortfallCents)}.`);
+      return;
+    }
+
+    inFlightRef.current = true;
     setError(null);
+    if (!clientSaleIdRef.current) {
+      clientSaleIdRef.current = crypto.randomUUID();
+    }
+
     const formData = new FormData();
-    formData.set('items', JSON.stringify(cart.map(({ id, quantity }) => ({ productId: id, quantity }))));
-    formData.set('discount', String(discountCents / 100));
+    formData.set(
+      'items',
+      JSON.stringify(
+        cart.map((line) => ({
+          productId: line.presentationId ? (line.baseProductId ?? line.id) : line.id,
+          ...(line.presentationId ? { presentationId: line.presentationId } : {}),
+          quantity: line.quantity,
+        })),
+      ),
+    );
+    formData.set('discount', toMoneyInputString(discountCents));
     formData.set('method', method);
-    const change = changeCents;
+    formData.set('clientSaleId', clientSaleIdRef.current);
+    if (splitEnabled && normalizedSplitPayments.length > 0) {
+      formData.set('payments', JSON.stringify(normalizedSplitPayments));
+    }
+    if (receivedCents !== null) {
+      formData.set('cashReceived', toMoneyInputString(receivedCents));
+    }
 
     startTransition(async () => {
       try {
-        const sale = await createSaleInline(formData);
+        const result = await createSale(formData);
+        if (!result.ok) {
+          setError(result.error);
+          notify('No se pudo cobrar', result.error, 'error');
+          return;
+        }
+
+        setLastSale({
+          saleId: result.saleId,
+          number: result.saleNumber,
+          totalCents: result.totalCents,
+          changeCents: result.changeCents,
+        });
         notify(
-          `Venta #${sale.number} cobrada`,
-          `${formatARS(sale.totalCents)}${change > 0 ? ` · Vuelto ${formatARS(change)}` : ''}`,
+          `Venta #${result.saleNumber} cobrada`,
+          `${formatARS(result.totalCents)}${result.changeCents > 0 ? ` · Vuelto ${formatARS(result.changeCents)}` : ''}`,
         );
+
         setCart([]);
         setDiscount('0');
         setReceived('');
+        setSplitEnabled(false);
+        setSplitLines([]);
+        clientSaleIdRef.current = null;
         setSearch('');
         setHighlight(0);
-        searchRef.current?.focus();
+        focusSearch();
       } catch (cause) {
-        const message = cause instanceof Error ? cause.message : 'No se pudo registrar la venta';
-        setError(message);
-        notifyError(cause, message);
+        notifyError(cause, 'No pudimos confirmar el cobro. Reintentá con el mismo ticket para no duplicarlo.');
+        setError('No pudimos confirmar el cobro por un problema de conexión. Reintentá Cobrar (usa la misma clave de venta).');
+      } finally {
+        inFlightRef.current = false;
       }
     });
+  };
+
+  const closeWeightDialog = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setWeighing(null);
+      focusSearch();
+    }
   };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
+      // Con un modal abierto encima (peso o movimiento de caja), no disparar cobros ni cambios detrás.
+      const dialogOpen = Boolean(document.querySelector('[data-slot="dialog-content"]'));
+
+      if (event.key === 'F9') {
+        event.preventDefault();
+        if (event.repeat || dialogOpen) return;
+        submit();
+        return;
+      }
+      if (dialogOpen) return;
+
       if (/^F[1-6]$/.test(event.key)) {
-        const selected = paymentMethods[Number(event.key.slice(1)) - 1];
+        const selected = POS_PAYMENT_METHODS[Number(event.key.slice(1)) - 1];
         if (selected) {
           event.preventDefault();
+          setSplitEnabled(false);
           setMethod(selected.value);
+          focusSearch();
         }
         return;
       }
-      if (event.key === 'F9') {
+      if (event.key === 'F8') {
         event.preventDefault();
-        submit();
+        handleToggleSplit();
+        focusSearch();
         return;
       }
       if (/^[1-9]$/.test(event.key) && document.activeElement === searchRef.current && !searching) {
@@ -213,25 +418,35 @@ export function QuickSale({
         }
         return;
       }
-      if (event.key === '/') {
+      if (event.key === '/' && document.activeElement !== searchRef.current) {
         event.preventDefault();
-        searchRef.current?.focus();
+        focusSearch();
         return;
       }
       if (event.key === 'Escape' && search) {
         event.preventDefault();
         setSearch('');
-        searchRef.current?.focus();
+        focusSearch();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const weighingMaxQuantity = weighing?.product.trackStock
+    ? Math.max(
+        0,
+        Number(weighing.product.stockQuantity) -
+          (weighing.replace
+            ? 0
+            : (cart.find((line) => line.id === weighing.product.id)?.quantity ?? 0)),
+      )
+    : undefined;
+
   return (
     <div
       className={cn(
-        'grid gap-0 lg:grid-cols-[minmax(0,1fr)_372px]',
+        'grid gap-0 lg:grid-cols-[minmax(0,1fr)_380px]',
         variant === 'dialog' && 'min-h-[min(64svh,650px)]',
       )}
     >
@@ -245,6 +460,7 @@ export function QuickSale({
               setSearch(event.target.value);
               setHighlight(0);
             }}
+            onFocus={(event) => event.currentTarget.select()}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault();
@@ -282,6 +498,9 @@ export function QuickSale({
             medio
           </span>
           <span className="inline-flex items-center gap-1">
+            <Kbd>F8</Kbd> mixto
+          </span>
+          <span className="inline-flex items-center gap-1">
             <Kbd>F9</Kbd> cobrar
           </span>
         </div>
@@ -303,9 +522,14 @@ export function QuickSale({
           <p className="text-[11.5px] font-medium tracking-[0.03em] text-muted-foreground">
             {searching ? `Resultados para “${search.trim()}”` : 'Venta rápida'}
           </p>
-          <span className="text-[11.5px] text-muted-foreground">
-            {searching ? `${results.length} coincidencias` : `${favorites.length} favoritos`}
-          </span>
+          <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2 rounded-full bg-danger" /> Stock bajo/mínimo
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="size-2 rounded-full bg-warn" /> Por bajar
+            </span>
+          </div>
         </div>
 
         {results.length === 0 ? (
@@ -324,8 +548,8 @@ export function QuickSale({
             {results.map((product, index) => {
               const canSell = available(product);
               const selected = index === activeIndex;
-              const stock = Number(product.stockQuantity);
-              const low = product.trackStock && stock <= Number(product.minStockQuantity);
+              const stockStatus = getStockStatus(product);
+              const inCartQty = cart.find((item) => item.id === product.id)?.quantity ?? 0;
               return (
                 <button
                   className={cn(
@@ -333,11 +557,12 @@ export function QuickSale({
                     selected && !searching
                       ? 'border-forest-ink ring-1 ring-forest-ink'
                       : 'border-line hover:border-line-strong hover:bg-muted/40',
-                    canSell ? '' : 'cursor-not-allowed opacity-45',
+                    canSell ? '' : 'cursor-not-allowed opacity-60',
                   )}
                   disabled={!canSell}
                   key={product.id}
                   onClick={() => add(product)}
+                  title={stockStatus.detailText}
                   type="button"
                 >
                   <span className="flex items-center gap-3">
@@ -369,10 +594,23 @@ export function QuickSale({
                       </span>
                     ) : null}
                   </span>
-                  <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                    {canSell
-                      ? `${formatNumber(Number(product.stockQuantity))} en stock`
-                      : 'Sin stock'}
+                  <span className="flex items-center justify-between gap-1.5">
+                    {stockStatus.isCritical ? (
+                      <Badge variant="destructive">{stockStatus.badgeText}</Badge>
+                    ) : stockStatus.isWarning ? (
+                      <Badge variant="warn">{stockStatus.badgeText}</Badge>
+                    ) : (
+                      <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                        {stockStatus.level === 'untracked'
+                          ? 'Stock libre'
+                          : `${formatQuantity(Number(product.stockQuantity), product.unit)}`}
+                      </span>
+                    )}
+                    {inCartQty > 0 ? (
+                      <span className="nums rounded-full bg-forest-ink px-1.5 py-0.5 text-[10px] font-semibold text-paper">
+                        Ticket: {formatStockQty(inCartQty)}
+                      </span>
+                    ) : null}
                   </span>
                 </button>
               );
@@ -382,17 +620,59 @@ export function QuickSale({
       </div>
 
       <aside className="flex flex-col border-t border-line bg-muted/35 p-4 md:p-5 lg:border-t-0 lg:border-l">
+        {lastSale ? (
+          <div className="mb-3 rounded-xl border border-forest-ink/20 bg-ok-soft px-3 py-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[13px] font-semibold text-forest-ink">
+                  Venta #{lastSale.number} cobrada · {formatARS(lastSale.totalCents)}
+                </p>
+                {lastSale.changeCents > 0 ? (
+                  <p className="text-[12px] font-medium text-forest-ink">
+                    Vuelto a entregar: {formatARS(lastSale.changeCents)}
+                  </p>
+                ) : null}
+              </div>
+              <button
+                aria-label="Ocultar aviso de última venta"
+                className="text-muted-foreground hover:text-ink"
+                onClick={() => setLastSale(null)}
+                type="button"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <a
+                className={buttonVariants({ size: 'xs', variant: 'default' })}
+                href={`/ventas/${lastSale.saleId}/ticket?autoPrint=1`}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                <Printer className="size-3.5" />
+                Imprimir ticket
+              </a>
+              <Link
+                className={buttonVariants({ size: 'xs', variant: 'outline' })}
+                href={`/ventas/${lastSale.saleId}/ticket`}
+                target="_blank"
+              >
+                Ver ticket
+              </Link>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex items-center justify-between">
           <h2 className="display text-[17px] font-semibold text-ink">Ticket</h2>
           <div className="flex items-center gap-2">
             <span className="nums text-[11.5px] text-muted-foreground">
-              {unitCount > 0 ? `${unitCount} ${unitCount === 1 ? 'ítem' : 'ítems'}` : 'Vacío'}
+              {unitCount > 0 ? `${unitCount} ${unitCount === 1 ? 'línea' : 'líneas'}` : 'Vacío'}
             </span>
             {cart.length > 0 ? (
               <Button
                 className="h-6 px-1.5 text-[11px] text-muted-foreground"
-                onClick={() => setCart([])}
+                onClick={clearCart}
                 size="xs"
                 type="button"
                 variant="ghost"
@@ -406,7 +686,7 @@ export function QuickSale({
         <div
           className={cn(
             'mt-2 overflow-y-auto',
-            variant === 'dialog' ? 'max-h-[30svh] min-h-16 flex-1' : 'max-h-[44svh]',
+            variant === 'dialog' ? 'max-h-[26svh] min-h-16 flex-1' : 'max-h-[38svh]',
           )}
         >
           {cart.length === 0 ? (
@@ -415,59 +695,77 @@ export function QuickSale({
             </p>
           ) : (
             <ul className="divide-y divide-line/70">
-              {cart.map((line) => (
-                <li className="py-2.5" key={line.id}>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 text-[12.5px] leading-snug font-medium text-ink">{line.name}</p>
-                    <span className="nums shrink-0 text-[12.5px] font-medium text-ink">
-                      {formatARS(line.salePriceCents * line.quantity)}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 flex items-center justify-between">
-                    {isWeightUnit(line.unit) ? (
+              {cart.map((line) => {
+                const lineRemaining = Number(line.stockQuantity) - line.quantity;
+                const lineMin = Number(line.minStockQuantity);
+                const atStockLimit = line.trackStock && lineRemaining <= 0;
+                const lowAfterSale = line.trackStock && !atStockLimit && lineMin > 0 && lineRemaining <= lineMin;
+                return (
+                  <li className="py-2.5" key={line.id}>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 text-[12.5px] leading-snug font-medium text-ink">{line.name}</p>
+                      <span className="nums shrink-0 text-[12.5px] font-medium text-ink">
+                        {formatARS(Math.round(line.salePriceCents * line.quantity))}
+                      </span>
+                    </div>
+                    {atStockLimit ? (
+                      <p className="mt-0.5 text-[10.5px] font-medium text-danger">
+                        Límite de stock alcanzado (máximo {formatStockQty(Number(line.stockQuantity))})
+                      </p>
+                    ) : lowAfterSale ? (
+                      <p className="mt-0.5 text-[10.5px] font-medium text-warn">
+                        Después de esta venta quedan {formatStockQty(lineRemaining)} (mínimo{' '}
+                        {formatStockQty(lineMin)})
+                      </p>
+                    ) : null}
+                    <div className="mt-1.5 flex items-center justify-between">
+                      {isWeightUnit(line.unit) ? (
+                        <button
+                          className="nums inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-[11.5px] font-medium text-forest-ink hover:border-forest-ink"
+                          onClick={() => setWeighing({ product: line, replace: true })}
+                          type="button"
+                        >
+                          {formatQuantity(line.quantity, line.unit)}
+                          <span className="text-muted-foreground">
+                            × {formatUnitPrice(line.salePriceCents, line.unit)}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center rounded-lg border border-line bg-surface">
+                          <button
+                            aria-label={`Quitar una unidad de ${line.name}`}
+                            className="flex size-7 items-center justify-center text-muted-foreground hover:text-ink"
+                            onClick={() => changeQuantity(line.id, -1)}
+                            type="button"
+                          >
+                            <Minus className="size-3" />
+                          </button>
+                          <span className="nums w-7 text-center text-[12px] font-medium">
+                            {line.quantity}
+                          </span>
+                          <button
+                            aria-label={`Agregar una unidad de ${line.name}`}
+                            className="flex size-7 items-center justify-center text-muted-foreground hover:text-ink disabled:opacity-40"
+                            disabled={line.trackStock && line.quantity >= Number(line.stockQuantity)}
+                            onClick={() => changeQuantity(line.id, 1)}
+                            type="button"
+                          >
+                            <Plus className="size-3" />
+                          </button>
+                        </div>
+                      )}
                       <button
-                        className="nums inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-[11.5px] font-medium text-forest-ink hover:border-forest-ink"
-                        onClick={() => setWeighing({ product: line, replace: true })}
+                        aria-label={`Quitar ${line.name} del ticket`}
+                        className="text-muted-foreground transition-colors hover:text-danger"
+                        onClick={() => remove(line.id)}
                         type="button"
                       >
-                        {formatQuantity(line.quantity, line.unit)}
-                        <span className="text-muted-foreground">
-                          × {formatUnitPrice(line.salePriceCents, line.unit)}
-                        </span>
+                        <Trash2 className="size-3.5" />
                       </button>
-                    ) : (
-                      <div className="flex items-center rounded-lg border border-line bg-surface">
-                        <button
-                          aria-label={`Quitar una unidad de ${line.name}`}
-                          className="flex size-7 items-center justify-center text-muted-foreground hover:text-ink"
-                          onClick={() => changeQuantity(line.id, -1)}
-                          type="button"
-                        >
-                          <Minus className="size-3" />
-                        </button>
-                        <span className="nums w-7 text-center text-[12px] font-medium">{line.quantity}</span>
-                        <button
-                          aria-label={`Agregar una unidad de ${line.name}`}
-                          className="flex size-7 items-center justify-center text-muted-foreground hover:text-ink disabled:opacity-40"
-                          disabled={line.trackStock && line.quantity >= Number(line.stockQuantity)}
-                          onClick={() => changeQuantity(line.id, 1)}
-                          type="button"
-                        >
-                          <Plus className="size-3" />
-                        </button>
-                      </div>
-                    )}
-                    <button
-                      aria-label={`Quitar ${line.name} del ticket`}
-                      className="text-muted-foreground transition-colors hover:text-danger"
-                      onClick={() => remove(line.id)}
-                      type="button"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -486,7 +784,10 @@ export function QuickSale({
                 $
               </span>
               <MoneyInput
-                className="h-8 w-28 rounded-lg border-line bg-surface pl-6 text-right text-[12.5px]"
+                className={cn(
+                  'h-8 w-28 rounded-lg border-line bg-surface pl-6 text-right text-[12.5px]',
+                  discountTooHigh && 'border-danger text-danger',
+                )}
                 onValueChange={setDiscount}
                 value={discount}
               />
@@ -494,7 +795,7 @@ export function QuickSale({
           </div>
           <div className="flex items-end justify-between pt-1">
             <span className="text-[12.5px] font-medium text-muted-foreground">
-              Total · {methodLabel}
+              Total · {paymentSummaryLabel}
             </span>
             <span className="nums display text-[30px] leading-none font-bold text-ink">
               {formatARS(totalCents)}
@@ -502,70 +803,47 @@ export function QuickSale({
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
-          {paymentMethods.map((option) => (
-            <button
-              className={cn(
-                'flex flex-col items-start gap-1 rounded-lg border px-2 py-1.5 text-left transition-all',
-                method === option.value
-                  ? 'border-forest-ink bg-forest-ink text-paper'
-                  : 'border-line bg-surface text-foreground hover:border-line-strong',
-              )}
-              key={option.value}
-              onClick={() => setMethod(option.value)}
-              type="button"
-            >
-              <span className="flex w-full items-center justify-between">
-                <span
-                  className="size-1.5 rounded-full"
-                  style={{ backgroundColor: method === option.value ? '#9fe870' : option.color }}
-                />
-                <span
-                  className={cn(
-                    'text-[9.5px] font-medium',
-                    method === option.value ? 'text-paper/50' : 'text-muted-foreground/70',
-                  )}
-                >
-                  {option.key}
-                </span>
-              </span>
-              <span className="text-[11.5px] font-medium">{option.label}</span>
-            </button>
-          ))}
+        <div className="mt-3">
+          <PaymentPanel
+            cashReceived={received}
+            isOffline={false}
+            method={method}
+            onCashReceivedChange={setReceived}
+            onMethodChange={(next) => {
+              setMethod(next);
+              focusSearch();
+            }}
+            onSplitLinesChange={setSplitLines}
+            onToggleSplit={() => {
+              handleToggleSplit();
+              focusSearch();
+            }}
+            splitEnabled={splitEnabled}
+            splitLines={splitLines}
+            totalCents={totalCents}
+          />
         </div>
 
-        {method === 'cash' ? (
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className="mb-1 block text-[11px] text-muted-foreground">Recibido</span>
-              <MoneyInput
-                className="h-9 rounded-lg border-line bg-surface text-right text-[13px]"
-                onValueChange={setReceived}
-                placeholder="0"
-                value={received}
-              />
-            </label>
-            <div>
-              <span className="mb-1 block text-[11px] text-muted-foreground">Vuelto</span>
-              <div
-                className={cn(
-                  'nums flex h-9 items-center justify-end rounded-lg px-2.5 text-[13px] font-medium',
-                  changeCents > 0 ? 'bg-ok-soft text-forest-ink' : 'bg-muted text-muted-foreground',
-                )}
-              >
-                {changeCents > 0 ? formatARS(changeCents) : '—'}
-              </div>
-            </div>
-          </div>
+        {discountTooHigh ? (
+          <p className="mt-2 rounded-lg bg-danger-soft px-2.5 py-1.5 text-[11.5px] text-danger">
+            El descuento no puede superar el subtotal ({formatARS(subtotalCents)}).
+          </p>
+        ) : null}
+        {cashShortfallCents > 0 ? (
+          <p className="mt-2 rounded-lg bg-danger-soft px-2.5 py-1.5 text-[11.5px] text-danger">
+            Falta efectivo: faltan {formatARS(cashShortfallCents)} para cubrir lo que se paga en efectivo.
+          </p>
         ) : null}
 
         {error ? (
-          <p className="mt-2 rounded-lg bg-danger-soft px-2.5 py-1.5 text-[11.5px] text-danger">{error}</p>
+          <p className="mt-2 rounded-lg bg-danger-soft px-2.5 py-1.5 text-[11.5px] text-danger" role="alert">
+            {error}
+          </p>
         ) : null}
 
         <Button
           className="mt-3 h-12 w-full rounded-xl text-[15px] font-semibold"
-          disabled={cart.length === 0 || pending}
+          disabled={!canSubmit}
           onClick={submit}
           type="button"
         >
@@ -574,21 +852,28 @@ export function QuickSale({
         </Button>
 
         <WeightDialog
+          maxQuantity={weighingMaxQuantity}
           onConfirm={confirmWeight}
-          onOpenChange={(open) => {
-            if (!open) setWeighing(null);
-          }}
+          onOpenChange={closeWeightDialog}
           open={Boolean(weighing)}
           product={weighing?.product ?? null}
         />
 
-        <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>Enter agrega · Esc limpia</span>
-          {onClose ? (
-            <button className="hover:text-ink" onClick={onClose} type="button">
-              Cerrar
-            </button>
-          ) : null}
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[11px] text-muted-foreground">
+          <CashMovementButton
+            defaultType="out"
+            label="Retiro / Ingreso de caja"
+            size="xs"
+            variant="ghost"
+          />
+          <div className="flex items-center gap-3">
+            <span>Enter agrega</span>
+            {onClose ? (
+              <button className="hover:text-ink" onClick={onClose} type="button">
+                Cerrar
+              </button>
+            ) : null}
+          </div>
         </div>
       </aside>
     </div>
@@ -619,12 +904,3 @@ function CategoryChip({
     </button>
   );
 }
-
-
-
-
-
-
-
-
-

@@ -1,10 +1,11 @@
-import { and, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { connection, NextResponse } from 'next/server';
 import { withTenant } from '@/db';
 import { invoices } from '@/db/schema';
 import { formatInvoiceNumber, INVOICE_TYPE_LABELS, type InvoiceType } from '@/lib/arca-rules';
 import { getAuthContext } from '@/lib/auth-context';
 import { resolveDateRange } from '@/lib/date-range';
+import { argentinaDateKey } from '@/lib/format';
 import { hasPermission } from '@/lib/permissions';
 
 function esc(value: string | number | null | undefined) {
@@ -33,16 +34,18 @@ export async function GET(request: Request) {
     'month',
   );
 
+  // Filtra por fecha fiscal del CAE (issuedAt, fallback createdAt) en límites de día hora argentina.
+  const issueDateExpr = sql`coalesce(${invoices.issuedAt}, ${invoices.createdAt})`;
   const conds = [eq(invoices.tenantId, ctx.tenantId), eq(invoices.status, 'issued')];
-  if (range.fromDate) conds.push(gte(invoices.createdAt, range.fromDate));
-  if (range.toDate) conds.push(lte(invoices.createdAt, range.toDate));
+  if (range.fromDate) conds.push(sql`${issueDateExpr} >= ${range.fromDate}`);
+  if (range.toDate) conds.push(sql`${issueDateExpr} <= ${range.toDate}`);
 
   const rows = await withTenant(ctx.tenantId, (tx) =>
     tx
       .select()
       .from(invoices)
       .where(and(...conds))
-      .orderBy(desc(invoices.createdAt))
+      .orderBy(desc(invoices.issuedAt), desc(invoices.createdAt))
       .limit(10000),
   );
 
@@ -65,7 +68,7 @@ export async function GET(request: Request) {
     ...rows.map((inv) => {
       const sign = inv.invoiceType.startsWith('NC_') ? -1 : 1;
       return [
-        (inv.issuedAt ?? inv.createdAt).toLocaleDateString('es-AR', { timeZone: ctx.timezone }),
+        argentinaDateKey(inv.issuedAt ?? inv.createdAt, ctx.timezone),
         INVOICE_TYPE_LABELS[inv.invoiceType as InvoiceType] ?? inv.invoiceType,
         inv.cbteTipo,
         formatInvoiceNumber(inv.pointOfSale, inv.number),
@@ -75,9 +78,7 @@ export async function GET(request: Request) {
         ((inv.vatCents * sign) / 100).toFixed(2),
         ((inv.totalCents * sign) / 100).toFixed(2),
         inv.cae ?? '',
-        inv.caeExpiresAt
-          ? inv.caeExpiresAt.toLocaleDateString('es-AR', { timeZone: ctx.timezone })
-          : '',
+        inv.caeExpiresAt ? argentinaDateKey(inv.caeExpiresAt, ctx.timezone) : '',
       ]
         .map(esc)
         .join(',');

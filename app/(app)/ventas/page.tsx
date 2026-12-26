@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { ArrowRight } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
+import { CashMovementButton } from '@/components/cash/cash-movement-dialog';
 import { SaleSurface } from '@/components/sales/sale-surface';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { withTenant } from '@/db';
 import { salePayments, sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { formatARS, formatTime } from '@/lib/format';
+import { tenantDayStartSql } from '@/lib/timezone';
 import { cn } from '@/lib/utils';
 
 export const instant = false;
@@ -30,16 +32,17 @@ export default async function SalesPage({
   if (!ctx.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
 
+  const dayStart = tenantDayStartSql(ctx.timezone);
   const [today] = await withTenant(tenantId, (tx) =>
     tx
       .select({
         count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
-        ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::int`,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::float`,
+        ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::float`,
       })
       .from(sales)
       .where(
-        sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' and ${sales.soldAt} >= date_trunc('day', now())`,
+        sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' and ${sales.soldAt} >= ${dayStart}`,
       ),
   );
 
@@ -68,10 +71,13 @@ export default async function SalesPage({
       <PageHeader
         description="El mostrador: escaneá, cobrá y seguí con el próximo cliente. Sin pasos de más."
         actions={
-          <Link className={buttonVariants({ size: 'sm', variant: 'outline' })} href="/ventas/historial">
-            Ver ventas
-            <ArrowRight className="size-3.5" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <CashMovementButton defaultType="out" label="Retiro / Ingreso" size="sm" variant="outline" />
+            <Link className={buttonVariants({ size: 'sm', variant: 'outline' })} href="/ventas/historial">
+              Ver ventas
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </div>
         }
         title="Vender"
       />
@@ -125,7 +131,11 @@ export default async function SalesPage({
               ) : (
                 recent.map((sale) => (
                   <TableRow key={sale.id}>
-                    <TableCell className="nums font-medium text-ink">#{sale.number}</TableCell>
+                    <TableCell className="nums font-medium text-ink">
+                      <Link className="hover:text-forest-ink hover:underline" href={`/ventas/${sale.id}/ticket`}>
+                        #{sale.number}
+                      </Link>
+                    </TableCell>
                     <TableCell className="nums text-muted-foreground">{formatTime(sale.soldAt)}</TableCell>
                     <TableCell className="hidden text-foreground sm:table-cell">{sale.cashierName ?? 'Sin nombre'}</TableCell>
                     <TableCell>

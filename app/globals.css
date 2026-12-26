@@ -252,5 +252,18 @@
 
   main {
     padding: 0 !important;
+    max-width: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  .ticket-paper {
+    max-width: 80mm !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+    border: none !important;
+    box-shadow: none !important;
   }
 }

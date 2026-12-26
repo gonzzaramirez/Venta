@@ -16,7 +16,7 @@ import {
   type InvoiceType,
 } from '@/lib/arca-rules';
 import { requirePageContext } from '@/lib/auth-context';
-import { formatARS, formatNumber } from '@/lib/format';
+import { formatARS, formatDateNumeric, formatNumber } from '@/lib/format';
 
 export const instant = false;
 
@@ -103,7 +103,7 @@ export default async function InvoiceDetailPage({
               <p className="font-mono text-sm font-semibold tabular-nums">{fullNumber}</p>
               <p className="text-muted-foreground">
                 Fecha:{' '}
-                {(inv.issuedAt ?? inv.createdAt).toLocaleDateString('es-AR', { timeZone: tz })}
+                {formatDateNumeric(inv.issuedAt ?? inv.createdAt, tz)}
               </p>
               {config?.cuit ? (
                 <p className="font-mono text-muted-foreground">CUIT: {config.cuit}</p>
@@ -182,7 +182,7 @@ export default async function InvoiceDetailPage({
               <p className="font-mono">
                 <strong>Vto. CAE:</strong>{' '}
                 {inv.caeExpiresAt
-                  ? inv.caeExpiresAt.toLocaleDateString('es-AR', { timeZone: tz })
+                  ? formatDateNumeric(inv.caeExpiresAt, tz)
                   : '—'}
               </p>
             </div>

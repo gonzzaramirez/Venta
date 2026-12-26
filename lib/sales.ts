@@ -11,6 +11,7 @@ import {
   stockMovements,
 } from '@/db/schema';
 import { allocateBatchDeductions } from '@/lib/batches';
+import { formatARS } from '@/lib/format';
 import {
   computeChangeCents,
   normalizeCartItems,
@@ -48,10 +49,11 @@ export async function registerSale(input: {
     throw new Error('Descuento inválido');
   }
 
-  const clientSaleId =
-    input.clientSaleId && UUID_REGEX.test(input.clientSaleId.trim())
-      ? input.clientSaleId.trim().toLowerCase()
-      : null;
+  const rawClientSaleId = input.clientSaleId?.trim() ?? '';
+  if (rawClientSaleId && !UUID_REGEX.test(rawClientSaleId)) {
+    throw new Error('Identificador de venta inválido');
+  }
+  const clientSaleId = rawClientSaleId ? rawClientSaleId.toLowerCase() : null;
 
   const { catalogItems, freeItems } = normalizeCartItems(items);
 
@@ -170,6 +172,9 @@ export async function registerSale(input: {
     );
     const subtotalCents = catalogSubtotalCents + freeSubtotalCents;
     const safeDiscountCents = Math.round(discountCents);
+    if (safeDiscountCents > subtotalCents) {
+      throw new Error('El descuento no puede ser mayor al subtotal de la venta');
+    }
     const totalCents = Math.max(0, subtotalCents - safeDiscountCents);
 
     const normalizedPayments = normalizeSalePayments(totalCents, payments, method);
@@ -183,10 +188,13 @@ export async function registerSale(input: {
       input.cashReceivedCents > 0
         ? Math.round(input.cashReceivedCents)
         : null;
-    const changeCents =
+    const { changeCents, missingCents } =
       cashReceivedCents !== null && cashDueCents > 0
-        ? computeChangeCents(cashDueCents, cashReceivedCents).changeCents
-        : 0;
+        ? computeChangeCents(cashDueCents, cashReceivedCents)
+        : { changeCents: 0, missingCents: 0 };
+    if (missingCents > 0) {
+      throw new Error(`El efectivo recibido no alcanza: faltan ${formatARS(missingCents)}`);
+    }
 
     const [sale] = await tx
       .insert(sales)

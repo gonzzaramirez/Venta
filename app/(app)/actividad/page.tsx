@@ -9,7 +9,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { withTenant } from '@/db';
 import { auditLog, products, stockMovements, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
-import { formatARS, formatDateTimeFull, formatDayLabel, formatNumber, formatTime } from '@/lib/format';
+import {
+  argentinaDateKey,
+  formatARS,
+  formatDateTimeFull,
+  formatDayLabel,
+  formatNumber,
+  formatTime,
+} from '@/lib/format';
+import { tenantDayStartSql } from '@/lib/timezone';
 import { cn } from '@/lib/utils';
 
 export const instant = false;
@@ -17,7 +25,7 @@ export const instant = false;
 type Entry = {
   id: string;
   at: Date;
-  kind: 'sale' | 'catalog' | 'stock';
+  kind: 'sale' | 'catalog' | 'stock' | 'cash';
   title: string;
   detail: string;
   amount?: string;
@@ -29,6 +37,7 @@ type Entry = {
 const FILTERS = {
   todo: 'Todo',
   ventas: 'Ventas',
+  caja: 'Caja',
   catalogo: 'Catálogo',
   stock: 'Stock',
 } as const;
@@ -88,11 +97,12 @@ export default async function ActivityPage({
       .limit(80),
   );
 
+  const dayStart = tenantDayStartSql(ctx.timezone);
   const [stats] = await withTenant(tenantId, (tx) =>
     tx
       .select({
-        salesToday: sql<number>`count(*) filter (where ${auditLog.action} = 'sale.created' and ${auditLog.createdAt} >= date_trunc('day', now()))::int`,
-        catalogToday: sql<number>`count(*) filter (where ${auditLog.entity} in ('product','category') and ${auditLog.createdAt} >= date_trunc('day', now()))::int`,
+        salesToday: sql<number>`count(*) filter (where ${auditLog.action} = 'sale.created' and ${auditLog.createdAt} >= ${dayStart})::int`,
+        catalogToday: sql<number>`count(*) filter (where ${auditLog.entity} in ('product','category') and ${auditLog.createdAt} >= ${dayStart})::int`,
         total: sql<number>`count(*)::int`,
       })
       .from(auditLog)
@@ -118,6 +128,36 @@ export default async function ActivityPage({
         actor: row.actor,
         imageUrl: null,
         href: '/ventas/historial',
+      });
+      continue;
+    }
+    if (row.action === 'sale.cancelled') {
+      entries.push({
+        id: row.id,
+        at: new Date(row.createdAt),
+        kind: 'sale',
+        title: `Venta #${String(meta.number ?? '')} anulada`,
+        detail: typeof meta.reason === 'string' ? meta.reason : 'Venta anulada',
+        amount: typeof meta.totalCents === 'number' ? `-${formatARS(meta.totalCents)}` : undefined,
+        actor: row.actor,
+        href: '/ventas/historial',
+      });
+      continue;
+    }
+    if (row.action === 'cash.movement_created') {
+      const isOut = meta.type === 'out';
+      entries.push({
+        id: row.id,
+        at: new Date(row.createdAt),
+        kind: 'cash',
+        title: isOut ? 'Retiro de efectivo de caja' : 'Ingreso de efectivo a caja',
+        detail: typeof meta.reason === 'string' ? meta.reason : 'Movimiento manual de caja',
+        amount:
+          typeof meta.amountCents === 'number'
+            ? `${isOut ? '-' : '+'}${formatARS(meta.amountCents)}`
+            : undefined,
+        actor: row.actor,
+        href: '/caja',
       });
       continue;
     }
@@ -159,16 +199,17 @@ export default async function ActivityPage({
   const visible = entries.filter((entry) => {
     if (filter === 'todo') return true;
     if (filter === 'ventas') return entry.kind === 'sale';
+    if (filter === 'caja') return entry.kind === 'cash';
     if (filter === 'catalogo') return entry.kind === 'catalog';
     return entry.kind === 'stock';
   });
 
-  const grouped = new Map<string, Entry[]>();
+  const grouped = new Map<string, { label: string; items: Entry[] }>();
   for (const entry of visible) {
-    const key = formatDayLabel(entry.at);
-    const list = grouped.get(key) ?? [];
-    list.push(entry);
-    grouped.set(key, list);
+    const key = argentinaDateKey(entry.at, ctx.timezone);
+    const group = grouped.get(key) ?? { label: formatDayLabel(entry.at, ctx.timezone), items: [] };
+    group.items.push(entry);
+    grouped.set(key, group);
   }
 
   return (
@@ -219,15 +260,15 @@ export default async function ActivityPage({
               </p>
             </div>
           ) : (
-            [...grouped.entries()].map(([day, list]) => (
+            [...grouped.entries()].map(([day, group]) => (
               <div key={day}>
                 <div className="mb-2 flex items-center gap-2">
-                  <span className="text-[11.5px] font-semibold text-ink">{day}</span>
+                  <span className="text-[11.5px] font-semibold text-ink">{group.label}</span>
                   <span className="h-px flex-1 bg-line" />
-                  <span className="text-[11px] text-muted-foreground">{list.length} eventos</span>
+                  <span className="text-[11px] text-muted-foreground">{group.items.length} eventos</span>
                 </div>
                 <ul className="space-y-1">
-                  {list.map((entry) => (
+                  {group.items.map((entry) => (
                     <li className="flex items-start gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-muted/40" key={entry.id}>
                       {entry.imageUrl ? (
                         <Image
@@ -235,6 +276,7 @@ export default async function ActivityPage({
                           className="mt-0.5 size-6 shrink-0 rounded-md object-cover"
                           height={24}
                           src={entry.imageUrl}
+                          unoptimized
                           width={24}
                         />
                       ) : (
@@ -243,6 +285,7 @@ export default async function ActivityPage({
                             'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md',
                             entry.kind === 'sale' && 'bg-ok-soft text-forest-ink',
                             entry.kind === 'catalog' && 'bg-[#e8f1fb] text-[#175a96]',
+                            entry.kind === 'cash' && 'bg-[#e8f1fb] text-[#175a96]',
                             entry.kind === 'stock' && 'bg-warn-soft text-warn',
                           )}
                         >

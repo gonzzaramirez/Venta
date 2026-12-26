@@ -4,7 +4,9 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Ban } from 'lucide-react';
 import { cancelSaleAction } from '@/app/actions/sales';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import type { VariantProps } from 'class-variance-authority';
+import { isRedirectError } from '@/lib/router-errors';
 import {
   Dialog,
   DialogContent,
@@ -21,10 +23,16 @@ export function CancelSaleButton({
   saleId,
   saleNumber,
   totalCents,
+  size = 'sm',
+  variant = 'destructive',
+  className,
 }: {
   saleId: string;
   saleNumber: number;
   totalCents: number;
+  size?: NonNullable<VariantProps<typeof buttonVariants>['size']>;
+  variant?: NonNullable<VariantProps<typeof buttonVariants>['variant']>;
+  className?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -39,30 +47,35 @@ export function CancelSaleButton({
     const formData = new FormData(event.currentTarget);
 
     startTransition(async () => {
-      const result = await cancelSaleAction(formData);
-      if (!result.ok) {
-        setError(result.error);
-        return;
+      try {
+        const result = await cancelSaleAction(formData);
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        setOpen(false);
+        setReason('');
+        gooeyToast.success(`Venta #${result.saleNumber} anulada`, {
+          description: 'El stock de los productos fue reintegrado.',
+          duration: 4200,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+      } catch (cause) {
+        if (isRedirectError(cause)) return;
+        setError('No se pudo anular la venta. Revisá tu sesión e intentá de nuevo.');
       }
-      setOpen(false);
-      setReason('');
-      gooeyToast.success(`Venta #${result.saleNumber} anulada`, {
-        description: 'El stock de los productos fue reintegrado.',
-        duration: 4200,
-        showProgress: false,
-        showTimestamp: false,
-        preset: 'snappy',
-        sound: false,
-      });
-      router.refresh();
     });
   };
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} size="xs" type="button" variant="ghost">
+      <Button className={className} onClick={() => setOpen(true)} size={size} type="button" variant={variant}>
         <Ban className="size-3.5" />
-        Anular
+        Anular venta
       </Button>
 
       <Dialog

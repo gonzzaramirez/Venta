@@ -1,6 +1,7 @@
 import { sql, type AnyColumn } from 'drizzle-orm';
+import { DEFAULT_TIMEZONE } from './timezone-constants';
 
-export const DEFAULT_TIMEZONE = 'America/Argentina/Buenos_Aires';
+export { DEFAULT_TIMEZONE };
 
 const SAFE_TIMEZONE_PATTERN = /^[A-Za-z0-9_/+.-]+$/;
 const VALID_TIMEZONE_CACHE = new Map<string, boolean>();

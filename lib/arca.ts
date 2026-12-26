@@ -14,6 +14,7 @@ import {
   type TaxCondition,
 } from '@/lib/arca-rules';
 import { decryptSecret } from '@/lib/crypto';
+import { argentinaDateKey, argentinaEndOfDay, shiftDateKey } from '@/lib/format';
 
 export type RecipientFiscalData = {
   taxCondition?: TaxCondition;
@@ -25,7 +26,8 @@ export type RecipientFiscalData = {
 function generateSimulatedCae(seed: string): { cae: string; caeExpiresAt: Date } {
   const hash = createHash('sha256').update(seed).digest('hex');
   const digits = BigInt(`0x${hash.slice(0, 14)}`).toString().padStart(14, '0').slice(0, 14);
-  const expires = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+  // Vencimiento al fin del día local argentino (23:59:59 ART), no a una hora arbitraria en UTC.
+  const expires = argentinaEndOfDay(shiftDateKey(argentinaDateKey(new Date()), 10));
   return { cae: digits, caeExpiresAt: expires };
 }
 

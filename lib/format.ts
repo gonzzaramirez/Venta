@@ -1,3 +1,5 @@
+import { DEFAULT_TIMEZONE } from './timezone-constants';
+
 const arsWhole = new Intl.NumberFormat('es-AR', {
   style: 'currency',
   currency: 'ARS',
@@ -14,14 +16,54 @@ const arsExact = new Intl.NumberFormat('es-AR', {
 
 const number = new Intl.NumberFormat('es-AR');
 
-const time = new Intl.DateTimeFormat('es-AR', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
-const dayMonth = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short' });
-const weekdayShort = new Intl.DateTimeFormat('es-AR', { weekday: 'short' });
+function getDateFormatter(key: string, options: Intl.DateTimeFormatOptions, timeZone: string) {
+  const cacheKey = `${key}|${timeZone}`;
+  let formatter = formatterCache.get(cacheKey);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('es-AR', { ...options, timeZone });
+    formatterCache.set(cacheKey, formatter);
+  }
+  return formatter;
+}
+
+const partFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Devuelve la fecha local en formato `YYYY-MM-DD` dentro de la zona horaria indicada
+ * (por defecto Argentina/Buenos_Aires), independientemente de la TZ del servidor o navegador.
+ */
+export function argentinaDateKey(value: Date | string | number, timeZone: string = DEFAULT_TIMEZONE): string {
+  let partsFormatter = partFormatters.get(timeZone);
+  if (!partsFormatter) {
+    partsFormatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    partFormatters.set(timeZone, partsFormatter);
+  }
+  const parts = partsFormatter.formatToParts(new Date(value));
+  const year = parts.find((p) => p.type === 'year')?.value ?? '1970';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${year}-${month}-${day}`;
+}
+
+/** Suma o resta días enteros a una clave `YYYY-MM-DD` sin depender de zona horaria. */
+export function shiftDateKey(key: string, deltaDays: number): string {
+  const [y, m, d] = key.split('-').map(Number);
+  const anchor = new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12));
+  anchor.setUTCDate(anchor.getUTCDate() + deltaDays);
+  return anchor.toISOString().slice(0, 10);
+}
+
+/** Fin del día local argentino (`23:59:59.999 -03:00`) para una fecha `YYYY-MM-DD`. */
+export function argentinaEndOfDay(key: string): Date {
+  return new Date(`${key}T23:59:59.999-03:00`);
+}
 
 /** "$29.875" — centavos solo cuando existen. Es el formato de tablas y KPIs. */
 export function formatARS(cents: number) {
@@ -49,40 +91,61 @@ export function formatNumber(value: number) {
   return number.format(value);
 }
 
-export function formatDate(value: Date | string) {
-  return new Date(value).toLocaleDateString('es-AR', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+export function formatDate(value: Date | string, timeZone: string = DEFAULT_TIMEZONE) {
+  return getDateFormatter(
+    'date-short',
+    { day: '2-digit', month: 'short', year: 'numeric' },
+    timeZone,
+  ).format(new Date(value));
 }
 
-/** "14:32" — 24 h, como se lee un ticket. */
-export function formatTime(value: Date | string) {
-  return time.format(new Date(value));
+/** "26/12/2026" en hora de Argentina (o la zona indicada). */
+export function formatDateNumeric(value: Date | string, timeZone: string = DEFAULT_TIMEZONE) {
+  return getDateFormatter(
+    'date-numeric',
+    { day: '2-digit', month: '2-digit', year: 'numeric' },
+    timeZone,
+  ).format(new Date(value));
 }
 
-/** "Hoy", "Ayer" o "lun 24 nov". */
-export function formatDayLabel(value: Date | string) {
+/** "26/12/2026 14:32" en 24 h y hora argentina (sin segundos). */
+export function formatDateTime(value: Date | string, timeZone: string = DEFAULT_TIMEZONE) {
+  return `${formatDateNumeric(value, timeZone)} ${formatTime(value, timeZone)}`;
+}
+
+/** "14:32" — 24 h, en zona horaria Argentina por defecto (no la del servidor Node). */
+export function formatTime(value: Date | string, timeZone: string = DEFAULT_TIMEZONE) {
+  return getDateFormatter(
+    'time-h23',
+    { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+    timeZone,
+  ).format(new Date(value));
+}
+
+/** "Hoy", "Ayer" o "lun 24 dic" — calculado siempre contra el calendario de Argentina. */
+export function formatDayLabel(value: Date | string, timeZone: string = DEFAULT_TIMEZONE) {
+  const key = argentinaDateKey(value, timeZone);
+  const todayKey = argentinaDateKey(new Date(), timeZone);
+  if (key === todayKey) return 'Hoy';
+  if (key === shiftDateKey(todayKey, -1)) return 'Ayer';
   const date = new Date(value);
-  const today = new Date();
-  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diffDays = Math.round((startOf(today) - startOf(date)) / 86_400_000);
-  if (diffDays === 0) return 'Hoy';
-  if (diffDays === 1) return 'Ayer';
-  const label = `${weekdayShort.format(date)} ${dayMonth.format(date)}`;
+  const weekday = getDateFormatter('weekday', { weekday: 'short' }, timeZone).format(date);
+  const dayMonth = getDateFormatter('day-month', { day: 'numeric', month: 'short' }, timeZone).format(date);
+  const label = `${weekday} ${dayMonth}`;
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** "lun 24" — eje de gráfico. */
-export function formatAxisDay(value: Date | string) {
+/** "lun 24" — eje de gráfico, en fecha local argentina. */
+export function formatAxisDay(value: Date | string, timeZone: string = DEFAULT_TIMEZONE) {
   const date = new Date(value);
-  const label = `${weekdayShort.format(date)} ${date.getDate()}`;
+  const weekday = getDateFormatter('weekday', { weekday: 'short' }, timeZone).format(date);
+  const day = getDateFormatter('day-only', { day: 'numeric' }, timeZone).format(date);
+  const label = `${weekday} ${day}`;
   return label.replace('.', '');
 }
 
-export function formatDateTimeFull(value: Date | string) {
-  return `${formatDayLabel(value)} · ${formatTime(value)}`;
+export function formatDateTimeFull(value: Date | string, timeZone: string = DEFAULT_TIMEZONE) {
+  return `${formatDayLabel(value, timeZone)} · ${formatTime(value, timeZone)}`;
 }
 
 export function formatDelta(current: number, previous: number) {
@@ -154,5 +217,3 @@ export function formatQuantity(value: number, unit: string) {
 export function formatUnitPrice(cents: number, unit: string) {
   return isWeightUnit(unit) ? `${formatARS(cents)} /${unitSuffix(unit)}` : formatARS(cents);
 }
-
-

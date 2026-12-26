@@ -1,15 +1,26 @@
 'use server';
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
-import { auditLog, cashMovements, cashSessions, mpConnections, salePayments, sales } from '@/db/schema';
+import { auditLog, cashMovements, cashSessions, mpConnections } from '@/db/schema';
+import { computeCloseSummaryInTx } from '@/lib/cash';
 import { requireActionContext } from '@/lib/auth-context';
-import { summarizeCashSession } from '@/lib/cash-summary';
 import { reconcileCashSessionWithMp } from '@/lib/mercadopago';
+import { formatARS } from '@/lib/format';
 import { hasPermission } from '@/lib/permissions';
+import { userFacingErrorMessage } from '@/lib/error-message';
+import { isRedirectError } from '@/lib/router-errors';
+import type { ActionResult } from '@/lib/action-result';
 import { fitsIntegerCents, parseMoneyCents } from '@/lib/money-validation';
+
+function revalidateCashSurfaces() {
+  revalidatePath('/caja');
+  revalidatePath('/ventas');
+  revalidatePath('/');
+  revalidatePath('/', 'layout');
+}
 
 function toCents(value: FormDataEntryValue | null, options: { requirePositive?: boolean } = {}) {
   return parseMoneyCents(value, options);
@@ -25,6 +36,7 @@ export async function openCashSession(formData: FormData) {
       .select({ id: cashSessions.id })
       .from(cashSessions)
       .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+      .orderBy(desc(cashSessions.openedAt))
       .limit(1);
     if (open) return;
 
@@ -43,52 +55,73 @@ export async function openCashSession(formData: FormData) {
     });
   });
 
-  revalidatePath('/caja');
-  revalidatePath('/');
+  revalidateCashSurfaces();
   redirect('/caja');
 }
 
-export async function recordCashMovement(formData: FormData) {
-  const ctx = await requireActionContext('cash:operate');
-  const tenantId = ctx.tenantId;
-  const rawType = String(formData.get('type') ?? 'out');
-  const type = rawType === 'in' ? 'in' : 'out';
-  const amountCents = toCents(formData.get('amount'), { requirePositive: true });
-  const reason = String(formData.get('reason') ?? '').trim().slice(0, 240);
-  if (!reason) throw new Error('Indicá el motivo del movimiento');
+/**
+ * Registra un retiro (`out`) o ingreso (`in`) de efectivo en la caja abierta.
+ * No redirige para poder usarse tanto en /caja como desde un modal en Ventas sin perder el carrito.
+ */
+export async function recordCashMovement(formData: FormData): Promise<ActionResult> {
+  try {
+    const ctx = await requireActionContext('cash:operate');
+    const tenantId = ctx.tenantId;
+    const rawType = String(formData.get('type') ?? 'out');
+    const type = rawType === 'in' ? 'in' : 'out';
+    const amountCents = toCents(formData.get('amount'), { requirePositive: true });
+    const reason = String(formData.get('reason') ?? '').trim().slice(0, 240);
+    if (!reason) throw new Error('Indicá el motivo del movimiento');
 
-  await withTenant(tenantId, async (tx) => {
-    const [session] = await tx
-      .select({ id: cashSessions.id })
-      .from(cashSessions)
-      .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
-      .limit(1);
-    if (!session) throw new Error('No hay una caja abierta');
+    await withTenant(tenantId, async (tx) => {
+      const [session] = await tx
+        .select({ id: cashSessions.id })
+        .from(cashSessions)
+        .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+        .orderBy(desc(cashSessions.openedAt))
+        .for('update')
+        .limit(1);
+      if (!session) throw new Error('No hay una caja abierta. Abrí caja antes de cargar retiros o ingresos.');
 
-    const [created] = await tx
-      .insert(cashMovements)
-      .values({
+      const [created] = await tx
+        .insert(cashMovements)
+        .values({
+          tenantId,
+          cashSessionId: session.id,
+          userId: ctx.user.id,
+          type,
+          amountCents,
+          reason,
+        })
+        .returning({ id: cashMovements.id });
+
+      await tx.insert(auditLog).values({
         tenantId,
-        cashSessionId: session.id,
         userId: ctx.user.id,
-        type,
-        amountCents,
-        reason,
-      })
-      .returning({ id: cashMovements.id });
-
-    await tx.insert(auditLog).values({
-      tenantId,
-      userId: ctx.user.id,
-      action: 'cash.movement_created',
-      entity: 'cash_movement',
-      entityId: created.id,
-      metadata: { sessionId: session.id, type, amountCents, reason },
+        action: 'cash.movement_created',
+        entity: 'cash_movement',
+        entityId: created.id,
+        metadata: { sessionId: session.id, type, amountCents, reason },
+      });
     });
-  });
 
-  revalidatePath('/caja');
-  redirect('/caja');
+    revalidateCashSurfaces();
+    return {
+      ok: true,
+      title: type === 'out' ? 'Retiro registrado' : 'Ingreso registrado',
+      description: `${formatARS(amountCents)} · ${reason}`,
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      ok: false,
+      title: 'No se pudo registrar el movimiento',
+      description: userFacingErrorMessage(
+        error,
+        'Revisá el monto y el motivo, o que haya una caja abierta.',
+      ),
+    };
+  }
 }
 
 export async function closeCashSession(formData: FormData) {
@@ -105,49 +138,20 @@ export async function closeCashSession(formData: FormData) {
       .select()
       .from(cashSessions)
       .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+      .orderBy(desc(cashSessions.openedAt))
       .for('update')
       .limit(1);
-    if (!session) return;
+    if (!session) throw new Error('No hay una caja abierta para cerrar.');
     closedSessionId = session.id;
 
     const closedAt = new Date();
 
-    const byMethod = await tx
-      .select({
-        method: salePayments.method,
-        totalCents: sql<number>`sum(${salePayments.amountCents})::int`,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(salePayments)
-      .innerJoin(sales, eq(salePayments.saleId, sales.id))
-      .where(
-        and(
-          eq(sales.tenantId, tenantId),
-          eq(sales.status, 'completed'),
-          sql`${sales.soldAt} >= ${session.openedAt}`,
-          sql`${sales.soldAt} <= ${closedAt}`,
-        ),
-      )
-      .groupBy(salePayments.method);
-
-    const movements = await tx
-      .select({
-        type: cashMovements.type,
-        amountCents: cashMovements.amountCents,
-      })
-      .from(cashMovements)
-      .where(
-        and(
-          eq(cashMovements.tenantId, tenantId),
-          eq(cashMovements.cashSessionId, session.id),
-        ),
-      );
-
-    const summary = summarizeCashSession(
-      session.openingAmountCents,
-      byMethod,
+    const summary = await computeCloseSummaryInTx(
+      tx,
+      tenantId,
+      session,
       closingAmountCents,
-      movements,
+      closedAt,
     );
 
     if (
@@ -209,8 +213,7 @@ export async function closeCashSession(formData: FormData) {
     }
   }
 
-  revalidatePath('/caja');
-  revalidatePath('/');
+  revalidateCashSurfaces();
   redirect('/caja');
 }
 

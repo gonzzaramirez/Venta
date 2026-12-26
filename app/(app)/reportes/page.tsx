@@ -14,7 +14,8 @@ import { withTenant } from '@/db';
 import { categories, products, saleItems, salePayments, sales, users } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { buildInsights, getSnapshot } from '@/lib/insights';
-import { formatARS, formatDelta, formatNumber } from '@/lib/format';
+import { argentinaDateKey, formatARS, formatDelta, formatNumber, shiftDateKey } from '@/lib/format';
+import { tenantDayStartSql, tenantLocalDateSql, tenantLocalHourSql } from '@/lib/timezone';
 import { cn } from '@/lib/utils';
 
 export const instant = false;
@@ -41,16 +42,21 @@ export default async function ReportsPage({
   const key: RangeKey = rango === '30' || rango === 'all' ? rango : '7';
   const days = RANGES[key].days;
 
+  const tz = ctx.timezone;
+  const dayStart = tenantDayStartSql(tz);
+  const dayExpr = tenantLocalDateSql(sales.soldAt, tz);
+  const hourExpr = tenantLocalHourSql(sales.soldAt, tz);
+
   const inRange = days
-    ? sql`and ${sales.soldAt} >= date_trunc('day', now()) - interval '${sql.raw(String(days - 1))} days'`
+    ? sql`and ${sales.soldAt} >= ${dayStart} - interval '${sql.raw(String(days - 1))} days'`
     : sql``;
 
   const [summary] = await withTenant(tenantId, (tx) =>
     tx
       .select({
         count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
-        ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::int`,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::float`,
+        ticketCents: sql<number>`coalesce(avg(${sales.totalCents}), 0)::float`,
       })
       .from(sales)
       .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`),
@@ -59,12 +65,12 @@ export default async function ReportsPage({
   const [previous] = days
     ? await withTenant(tenantId, (tx) =>
         tx
-          .select({ totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int` })
+          .select({ totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::float` })
           .from(sales)
           .where(
             sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed'
-                and ${sales.soldAt} >= date_trunc('day', now()) - interval '${sql.raw(String(days * 2 - 1))} days'
-                and ${sales.soldAt} < date_trunc('day', now()) - interval '${sql.raw(String(days - 1))} days'`,
+                and ${sales.soldAt} >= ${dayStart} - interval '${sql.raw(String(days * 2 - 1))} days'
+                and ${sales.soldAt} < ${dayStart} - interval '${sql.raw(String(days - 1))} days'`,
           ),
       )
     : [{ totalCents: 0 }];
@@ -80,13 +86,13 @@ export default async function ReportsPage({
   const byDayRows = await withTenant(tenantId, (tx) =>
     tx
       .select({
-        day: sql<string>`to_char(${sales.soldAt}, 'YYYY-MM-DD')`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+        day: dayExpr,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::float`,
         count: sql<number>`count(*)::int`,
       })
       .from(sales)
       .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
-      .groupBy(sql`to_char(${sales.soldAt}, 'YYYY-MM-DD')`)
+      .groupBy(dayExpr)
       .orderBy(sql`1 asc`),
   );
 
@@ -95,24 +101,24 @@ export default async function ReportsPage({
       .select({
         method: salePayments.method,
         count: sql<number>`count(distinct ${salePayments.saleId})::int`,
-        totalCents: sql<number>`coalesce(sum(${salePayments.amountCents}), 0)::int`,
+        totalCents: sql<number>`coalesce(sum(${salePayments.amountCents}), 0)::float`,
       })
       .from(salePayments)
       .innerJoin(sales, sql`${salePayments.saleId} = ${sales.id}`)
-      .where(sql`${sales.tenantId} = ${tenantId} ${inRange}`)
+      .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
       .groupBy(salePayments.method),
   );
 
   const byHour = await withTenant(tenantId, (tx) =>
     tx
       .select({
-        hour: sql<number>`extract(hour from ${sales.soldAt})::int`,
+        hour: hourExpr,
         count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::float`,
       })
       .from(sales)
       .where(sql`${sales.tenantId} = ${tenantId} and ${sales.status} = 'completed' ${inRange}`)
-      .groupBy(sql`extract(hour from ${sales.soldAt})`)
+      .groupBy(hourExpr)
       .orderBy(sql`1 asc`),
   );
 
@@ -122,7 +128,7 @@ export default async function ReportsPage({
         name: saleItems.nameSnapshot,
         imageUrl: products.imageUrl,
         units: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::float`,
-        totalCents: sql<number>`coalesce(sum(${saleItems.subtotalCents}), 0)::int`,
+        totalCents: sql<number>`coalesce(sum(${saleItems.subtotalCents}), 0)::float`,
       })
       .from(saleItems)
       .innerJoin(sales, sql`${saleItems.saleId} = ${sales.id}`)
@@ -137,7 +143,7 @@ export default async function ReportsPage({
     tx
       .select({
         name: sql<string>`coalesce(${categories.name}, 'Sin categoría')`,
-        totalCents: sql<number>`coalesce(sum(${saleItems.subtotalCents}), 0)::int`,
+        totalCents: sql<number>`coalesce(sum(${saleItems.subtotalCents}), 0)::float`,
       })
       .from(saleItems)
       .innerJoin(sales, sql`${saleItems.saleId} = ${sales.id}`)
@@ -154,7 +160,7 @@ export default async function ReportsPage({
       .select({
         name: sql<string>`coalesce(${users.name}, ${users.email})`,
         count: sql<number>`count(*)::int`,
-        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::int`,
+        totalCents: sql<number>`coalesce(sum(${sales.totalCents}), 0)::float`,
       })
       .from(sales)
       .innerJoin(users, eq(sales.userId, users.id))
@@ -163,10 +169,10 @@ export default async function ReportsPage({
       .orderBy(sql`3 desc`),
   );
 
-  const snapshot = await getSnapshot(tenantId);
+  const snapshot = await getSnapshot(tenantId, ctx.timezone);
   const insights = buildInsights(snapshot);
   const delta = days ? formatDelta(summary?.totalCents ?? 0, previous?.totalCents ?? 0) : null;
-  const chartData = fillSeries(byDayRows, days);
+  const chartData = fillSeries(byDayRows, days, ctx.timezone);
   const methodTotal = byMethod.reduce((sum, row) => sum + row.totalCents, 0);
 
   return (
@@ -462,16 +468,16 @@ function bestHourLabel(rows: Array<{ hour: number; totalCents: number }>) {
 function fillSeries(
   rows: Array<{ day: string; totalCents: number; count: number }>,
   days: number | null,
+  timeZone: string,
 ) {
   if (!rows.length) return [];
   if (!days) {
     return rows.map((row) => ({ date: row.day, value: row.totalCents, count: row.count }));
   }
   const map = new Map(rows.map((row) => [row.day, row]));
-  const today = new Date();
+  const todayKey = argentinaDateKey(new Date(), timeZone);
   return Array.from({ length: days }, (_, index) => {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - index));
-    const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const iso = shiftDateKey(todayKey, -(days - 1 - index));
     const row = map.get(iso);
     return { date: iso, value: row?.totalCents ?? 0, count: row?.count ?? 0 };
   });

@@ -27,6 +27,11 @@ export function CloseCashForm({ expectedCents }: { expectedCents: number }) {
         setNotes('');
       }}
     >
+      <p className="rounded-lg bg-muted/50 px-3 py-2 text-[12px] text-muted-foreground">
+        Efectivo esperado según el sistema:{' '}
+        <span className="nums font-semibold text-foreground">{formatARS(expectedCents)}</span>
+      </p>
+
       <div className="grid gap-2">
         <Label className="text-[12px] font-medium text-muted-foreground" htmlFor="closingAmount">
           Monto contado
