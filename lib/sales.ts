@@ -1,7 +1,8 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { withTenant } from '@/db';
 import {
   auditLog,
+  cashSessions,
   productBatches,
   productPresentations,
   products,
@@ -71,6 +72,20 @@ export async function registerSale(input: {
       if (existing) {
         return existing;
       }
+    }
+
+    // Toda venta pertenece obligatoriamente a una caja abierta del comercio.
+    // FOR SHARE frena un cierre concurrente hasta que esta venta confirme; el cierre
+    // adquiere el mismo advisory lock del tenant y bloquea la fila FOR UPDATE.
+    const [openSession] = await tx
+      .select({ id: cashSessions.id })
+      .from(cashSessions)
+      .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+      .orderBy(desc(cashSessions.openedAt))
+      .for('share')
+      .limit(1);
+    if (!openSession) {
+      throw new Error('La caja está cerrada. Abrí la caja antes de cobrar.');
     }
 
     const [row] = await tx
@@ -202,6 +217,7 @@ export async function registerSale(input: {
         tenantId,
         number: Number(row.next),
         userId,
+        cashSessionId: openSession.id,
         subtotalCents,
         discountCents: safeDiscountCents,
         totalCents,
@@ -324,6 +340,7 @@ export async function registerSale(input: {
       entityId: sale.id,
       metadata: {
         number: sale.number,
+        cashSessionId: openSession.id,
         totalCents,
         discountCents: safeDiscountCents,
         method: normalizedPayments.length === 1 ? normalizedPayments[0].method : 'mixed',

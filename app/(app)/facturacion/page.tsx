@@ -12,6 +12,7 @@ import { DateRangeFilter } from '@/components/analytics/date-range-filter';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { PageHeader } from '@/components/layout/page-header';
+import { ActionForm } from '@/components/ui/action-form';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -190,7 +191,11 @@ export default async function BillingPage({
             )}
           </CardHeader>
           <CardContent>
-            <form action={saveFiscalConfig} className="grid gap-4">
+            <ActionForm
+              action={saveFiscalConfig}
+              className="grid gap-4"
+              success={{ title: 'Configuración fiscal guardada' }}
+            >
               <div className="grid gap-4 sm:grid-cols-3">
                 <TextField
                   defaultValue={config?.cuit ?? ''}
@@ -285,7 +290,7 @@ export default async function BillingPage({
               <Button className="w-fit" type="submit">
                 Guardar configuración fiscal
               </Button>
-            </form>
+            </ActionForm>
           </CardContent>
         </Card>
       ) : null}
@@ -301,13 +306,17 @@ export default async function BillingPage({
           <CardContent>
             <div className="flex flex-wrap gap-2">
               {uninvoicedSales.map((sale) => (
-                <form action={issueInvoiceAction} key={sale.id}>
+                <ActionForm
+                  action={issueInvoiceAction}
+                  key={sale.id}
+                  success={{ title: `Comprobante de venta #${sale.number} procesado` }}
+                >
                   <input name="saleId" type="hidden" value={sale.id} />
                   <Button size="sm" type="submit" variant="outline">
                     <FileCheck2 className="size-4" />
                     Facturar #{sale.number} · {formatARS(sale.totalCents)}
                   </Button>
-                </form>
+                </ActionForm>
               ))}
             </div>
           </CardContent>
@@ -395,13 +404,13 @@ export default async function BillingPage({
                       <TableCell className="text-right">
                         <div className="inline-flex items-center gap-1">
                           {inv.status !== 'issued' ? (
-                            <form action={retryInvoiceAction}>
+                            <ActionForm action={retryInvoiceAction} silent>
                               <input name="invoiceId" type="hidden" value={inv.id} />
                               <Button size="xs" type="submit" variant="outline">
                                 <RefreshCw className="size-3.5" />
                                 Reintentar
                               </Button>
-                            </form>
+                            </ActionForm>
                           ) : (
                             <Link
                               className={buttonVariants({ size: 'xs', variant: 'outline' })}
@@ -412,13 +421,16 @@ export default async function BillingPage({
                             </Link>
                           )}
                           {canCredit ? (
-                            <form action={issueCreditNoteAction}>
+                            <ActionForm
+                              action={issueCreditNoteAction}
+                              silent
+                            >
                               <input name="invoiceId" type="hidden" value={inv.id} />
                               <input name="reason" type="hidden" value="Anulación manual" />
                               <Button size="xs" type="submit" variant="ghost">
                                 Nota de crédito
                               </Button>
-                            </form>
+                            </ActionForm>
                           ) : null}
                         </div>
                       </TableCell>

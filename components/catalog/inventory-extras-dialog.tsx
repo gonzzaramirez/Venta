@@ -8,6 +8,7 @@ import {
   updateProductBatchStrategy,
 } from '@/app/actions/inventory-extras';
 import { TextField } from '@/components/forms/text-field';
+import { ActionForm } from '@/components/ui/action-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -86,7 +87,7 @@ export function ProductInventoryExtrasDialog({
                     : 'FIFO (primero lo más viejo)'}
                 </strong>
               </span>
-              <form action={updateProductBatchStrategy}>
+              <ActionForm action={updateProductBatchStrategy} silent>
                 <input name="productId" type="hidden" value={product.id} />
                 <input
                   name="strategy"
@@ -96,14 +97,13 @@ export function ProductInventoryExtrasDialog({
                 <Button size="xs" type="submit" variant="outline">
                   Cambiar a {product.batchStrategy === 'fefo' ? 'FIFO' : 'FEFO'}
                 </Button>
-              </form>
+              </ActionForm>
             </div>
 
-            <form
-              action={async (fd) => {
-                await addProductBatch(fd);
-              }}
+            <ActionForm
+              action={addProductBatch}
               className="grid gap-3 rounded-[10px] border border-border bg-paper p-3"
+              success={{ title: 'Lote cargado' }}
             >
               <input name="productId" type="hidden" value={product.id} />
               <div className="grid gap-3 sm:grid-cols-2">
@@ -117,7 +117,7 @@ export function ProductInventoryExtrasDialog({
               <Button size="sm" type="submit">
                 Cargar lote y sumar al stock
               </Button>
-            </form>
+            </ActionForm>
 
             {product.batches.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">
@@ -169,11 +169,10 @@ export function ProductInventoryExtrasDialog({
           </TabsContent>
 
           <TabsContent className="mt-4 space-y-4" value="packs">
-            <form
-              action={async (fd) => {
-                await createPresentation(fd);
-              }}
+            <ActionForm
+              action={createPresentation}
               className="grid gap-3 rounded-[10px] border border-border bg-paper p-3"
+              success={{ title: 'Pack creado' }}
             >
               <input name="productId" type="hidden" value={product.id} />
               <div className="grid gap-3 sm:grid-cols-2">
@@ -202,7 +201,7 @@ export function ProductInventoryExtrasDialog({
               <Button size="sm" type="submit">
                 Crear pack / presentación
               </Button>
-            </form>
+            </ActionForm>
 
             {product.presentations.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">
@@ -223,12 +222,12 @@ export function ProductInventoryExtrasDialog({
                         {pres.barcode ? ` · ${pres.barcode}` : ''}
                       </p>
                     </div>
-                    <form action={deactivatePresentation}>
+                    <ActionForm action={deactivatePresentation} silent>
                       <input name="id" type="hidden" value={pres.id} />
                       <Button aria-label={`Desactivar ${pres.name}`} size="icon-xs" type="submit" variant="ghost">
                         <Archive className="size-3.5" />
                       </Button>
-                    </form>
+                    </ActionForm>
                   </div>
                 ))}
               </div>

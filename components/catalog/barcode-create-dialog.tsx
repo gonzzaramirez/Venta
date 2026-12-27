@@ -6,6 +6,7 @@ import { createProduct } from '@/app/actions/catalog-admin';
 import { ProductImageField } from '@/components/catalog/product-image-field';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
+import { ActionForm } from '@/components/ui/action-form';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -92,11 +93,16 @@ export function CreateProductDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          action={async (formData) => {
-            await createProduct(formData);
-          }}
+        <ActionForm
+          action={createProduct}
           className="grid gap-4"
+          onSuccess={() => {
+            setOpen(false);
+            setBarcode('');
+            setName('');
+            setImageUrl('');
+            setLookupHint(null);
+          }}
         >
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground" htmlFor="new-product-barcode">
@@ -195,7 +201,7 @@ export function CreateProductDialog({
           <Button className="mt-1 w-full" size="lg" type="submit">
             Agregar producto
           </Button>
-        </form>
+        </ActionForm>
       </DialogContent>
     </Dialog>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
@@ -23,6 +23,7 @@ import {
   updateProductPriceInline,
   upsertPricingRule,
 } from '@/app/actions/pricing';
+import { ActionForm } from '@/components/ui/action-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -102,6 +103,7 @@ function InlinePriceRow({ product }: { product: PricingProductRow }) {
   const [cost, setCost] = useState(() => toInputPesos(product.purchasePriceCents));
   const [sale, setSale] = useState(() => toInputPesos(product.salePriceCents));
   const [isPending, startTransition] = useTransition();
+  const inFlightRef = useRef(false);
 
   const costCents = parseInputCents(cost);
   const saleCents = parseInputCents(sale);
@@ -109,25 +111,31 @@ function InlinePriceRow({ product }: { product: PricingProductRow }) {
   const dirty = costCents !== product.purchasePriceCents || saleCents !== product.salePriceCents;
 
   const save = () => {
+    if (!dirty || inFlightRef.current) return;
+    inFlightRef.current = true;
     const fd = new FormData();
     fd.set('productId', product.id);
     fd.set('purchasePrice', cost);
     fd.set('salePrice', sale);
 
     startTransition(async () => {
-      const res = await updateProductPriceInline(fd);
-      if (!res.ok) {
-        gooeyToast.error(res.error ?? 'No se pudo guardar el precio');
-        return;
+      try {
+        const res = await updateProductPriceInline(fd);
+        if (!res.ok) {
+          gooeyToast.error(res.error ?? 'No se pudo guardar el precio');
+          return;
+        }
+        gooeyToast.success(`Precio actualizado: ${product.name}`, {
+          duration: 3000,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+      } finally {
+        inFlightRef.current = false;
       }
-      gooeyToast.success(`Precio actualizado: ${product.name}`, {
-        duration: 3000,
-        showProgress: false,
-        showTimestamp: false,
-        preset: 'snappy',
-        sound: false,
-      });
-      router.refresh();
     });
   };
 
@@ -220,6 +228,9 @@ export function PricingCenter({
   const [roundingMode, setRoundingMode] = useState<RoundingMode>('nearest_50');
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [isBulkPending, startBulkTransition] = useTransition();
+  const bulkInFlightRef = useRef(false);
+  const undoInFlightRef = useRef(false);
+  const ruleInFlightRef = useRef(false);
 
   // Rule form state
   const [ruleScopeType, setRuleScopeType] = useState<PricingScopeType>('category');
@@ -274,6 +285,8 @@ export function PricingCenter({
   }, [categories, scopeId, scopeType, suppliers]);
 
   const handleApplyBulk = () => {
+    if (bulkInFlightRef.current) return;
+    bulkInFlightRef.current = true;
     setBulkError(null);
     const fd = new FormData();
     fd.set('scopeType', scopeType);
@@ -286,61 +299,77 @@ export function PricingCenter({
     fd.set('roundingMode', roundingMode);
 
     startBulkTransition(async () => {
-      const res = await applyBulkPriceChange(fd);
-      if (!res.ok) {
-        setBulkError(res.error ?? 'No se pudo aplicar el cambio.');
-        return;
+      try {
+        const res = await applyBulkPriceChange(fd);
+        if (!res.ok) {
+          setBulkError(res.error ?? 'No se pudo aplicar el cambio.');
+          return;
+        }
+        gooeyToast.success(`Precios actualizados (${res.changedCount} productos)`, {
+          description: 'Podés deshacer esta tanda desde la pestaña Historial.',
+          duration: 4500,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+      } finally {
+        bulkInFlightRef.current = false;
       }
-      gooeyToast.success(`Precios actualizados (${res.changedCount} productos)`, {
-        description: 'Podés deshacer esta tanda desde la pestaña Historial.',
-        duration: 4500,
-        showProgress: false,
-        showTimestamp: false,
-        preset: 'snappy',
-        sound: false,
-      });
-      router.refresh();
     });
   };
 
   const handleUndo = (batchId: string) => {
+    if (undoInFlightRef.current) return;
+    undoInFlightRef.current = true;
     const fd = new FormData();
     fd.set('batchId', batchId);
     startUndoTransition(async () => {
-      const res = await undoPriceBatch(fd);
-      if (!res.ok) {
-        gooeyToast.error(res.error ?? 'No se pudo deshacer la tanda');
-        return;
+      try {
+        const res = await undoPriceBatch(fd);
+        if (!res.ok) {
+          gooeyToast.error(res.error ?? 'No se pudo deshacer la tanda');
+          return;
+        }
+        gooeyToast.success(`Tanda deshecha (${res.revertedCount} productos restaurados)`, {
+          duration: 4000,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+      } finally {
+        undoInFlightRef.current = false;
       }
-      gooeyToast.success(`Tanda deshecha (${res.revertedCount} productos restaurados)`, {
-        duration: 4000,
-        showProgress: false,
-        showTimestamp: false,
-        preset: 'snappy',
-        sound: false,
-      });
-      router.refresh();
     });
   };
 
   const handleApplyRule = (rule: PricingRuleRow) => {
+    if (ruleInFlightRef.current) return;
+    ruleInFlightRef.current = true;
     const fd = new FormData();
     fd.set('ruleId', rule.id);
     fd.set('label', rule.scopeLabel);
     startRuleTransition(async () => {
-      const res = await applyPricingRuleAction(fd);
-      if (!res.ok) {
-        gooeyToast.error(res.error ?? 'No se pudo aplicar la regla');
-        return;
+      try {
+        const res = await applyPricingRuleAction(fd);
+        if (!res.ok) {
+          gooeyToast.error(res.error ?? 'No se pudo aplicar la regla');
+          return;
+        }
+        gooeyToast.success(`Regla aplicada (${res.changedCount} productos actualizados)`, {
+          duration: 4000,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+      } finally {
+        ruleInFlightRef.current = false;
       }
-      gooeyToast.success(`Regla aplicada (${res.changedCount} productos actualizados)`, {
-        duration: 4000,
-        showProgress: false,
-        showTimestamp: false,
-        preset: 'snappy',
-        sound: false,
-      });
-      router.refresh();
     });
   };
 
@@ -720,7 +749,11 @@ export function PricingCenter({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={upsertPricingRule} className="space-y-4">
+              <ActionForm
+                action={upsertPricingRule}
+                className="space-y-4"
+                success={{ title: 'Regla de ganancia guardada' }}
+              >
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">Nivel</label>
                   <select
@@ -816,7 +849,7 @@ export function PricingCenter({
                 <Button className="w-full" type="submit">
                   Guardar regla
                 </Button>
-              </form>
+              </ActionForm>
             </CardContent>
           </Card>
 
@@ -876,7 +909,7 @@ export function PricingCenter({
                             >
                               Aplicar
                             </Button>
-                            <form action={deletePricingRule}>
+                            <ActionForm action={deletePricingRule} silent>
                               <input name="id" type="hidden" value={rule.id} />
                               <Button
                                 aria-label="Eliminar regla"
@@ -886,7 +919,7 @@ export function PricingCenter({
                               >
                                 <Trash2 className="size-3.5" />
                               </Button>
-                            </form>
+                            </ActionForm>
                           </div>
                         </TableCell>
                       </TableRow>

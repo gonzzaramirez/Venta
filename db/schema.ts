@@ -288,6 +288,9 @@ export const sales = pgTable.withRLS(
       .notNull()
       .references(() => users.id),
     customerId: uuid('customer_id').references(() => customers.id),
+    cashSessionId: uuid('cash_session_id').references(() => cashSessions.id, {
+      onDelete: 'set null',
+    }),
     subtotalCents: integer('subtotal_cents').notNull(),
     discountCents: integer('discount_cents').notNull().default(0),
     totalCents: integer('total_cents').notNull(),
@@ -307,6 +310,7 @@ export const sales = pgTable.withRLS(
     uniqueIndex('sales_tenant_number_idx').on(t.tenantId, t.number),
     uniqueIndex('sales_tenant_client_sale_idx').on(t.tenantId, t.clientSaleId),
     index('sales_tenant_sold_at_idx').on(t.tenantId, t.soldAt),
+    index('sales_tenant_cash_session_idx').on(t.tenantId, t.cashSessionId),
   ],
 );
 
@@ -418,6 +422,9 @@ export const cashSessions = pgTable.withRLS(
       .references(() => users.id),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedByUserId: uuid('closed_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     openingAmountCents: integer('opening_amount_cents').notNull().default(0),
     closingAmountCents: integer('closing_amount_cents'),
     expectedCashCents: integer('expected_cash_cents'),
@@ -430,7 +437,13 @@ export const cashSessions = pgTable.withRLS(
     reconciliationNote: text('reconciliation_note'),
     notes: text('notes'),
   },
-  (t) => [tenantIsolation(t.tenantId), index('cash_sessions_tenant_idx').on(t.tenantId)],
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('cash_sessions_tenant_idx').on(t.tenantId),
+    uniqueIndex('cash_sessions_one_open_per_tenant_idx')
+      .on(t.tenantId)
+      .where(sql`${t.closedAt} is null`),
+  ],
 );
 
 export const cashMovements = pgTable.withRLS(

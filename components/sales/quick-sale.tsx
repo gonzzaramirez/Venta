@@ -50,10 +50,12 @@ function toMoneyInputString(cents: number) {
 
 export function QuickSale({
   products,
+  cashOpen = true,
   onClose,
   variant = 'dialog',
 }: {
   products: PosProduct[];
+  cashOpen?: boolean;
   onClose?: () => void;
   variant?: 'dialog' | 'page';
 }) {
@@ -890,6 +892,15 @@ export function QuickSale({
             {cashShortfallCents > 0 ? (
               <p className="mt-2 rounded-lg bg-danger-soft px-2.5 py-1.5 text-[11.5px] text-danger">
                 Falta efectivo: faltan {formatARS(cashShortfallCents)}.
+              </p>
+            ) : null}
+
+            {cashOpen === false ? (
+              <p className="mt-2 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[11.5px] text-warn" role="status">
+                La caja está cerrada. Las ventas requieren una caja abierta.{' '}
+                <Link className="font-semibold underline" href="/caja" rel="noreferrer" target="_blank">
+                  Abrir caja
+                </Link>
               </p>
             ) : null}
 

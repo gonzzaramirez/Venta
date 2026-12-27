@@ -1,0 +1,261 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1247ddc5-d09c-423a-ae0b-a69b9a251803",
+  "prevIds": [
+    "f0641589-3551-439d-8f9e-ef8fa97aa7cc"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "cash_sessions",
+        "closed_by_user_id"
+      ],
+      "writes": [
+        "s|col|public.cash_sessions.closed_by_user_id",
+        "n|col|public.cash_sessions.closed_by_user_id",
+        "e|col|public.cash_sessions.closed_by_user_id"
+      ],
+      "reads": [
+        "n|tbl|public.cash_sessions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sales",
+        "cash_session_id"
+      ],
+      "writes": [
+        "s|col|public.sales.cash_session_id",
+        "n|col|public.sales.cash_session_id",
+        "e|col|public.sales.cash_session_id"
+      ],
+      "reads": [
+        "n|tbl|public.sales",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cash_sessions",
+        "cash_sessions_one_open_per_tenant_idx"
+      ],
+      "writes": [
+        "s|idx|public.cash_sessions_one_open_per_tenant_idx",
+        "n|idx|public.cash_sessions_one_open_per_tenant_idx",
+        "e|idx|public.cash_sessions_one_open_per_tenant_idx",
+        "n|rel|public.cash_sessions_one_open_per_tenant_idx"
+      ],
+      "reads": [
+        "n|tbl|public.cash_sessions",
+        "n|sch|public",
+        "n|col|public.cash_sessions.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "sales",
+        "sales_tenant_cash_session_idx"
+      ],
+      "writes": [
+        "s|idx|public.sales_tenant_cash_session_idx",
+        "n|idx|public.sales_tenant_cash_session_idx",
+        "e|idx|public.sales_tenant_cash_session_idx",
+        "n|rel|public.sales_tenant_cash_session_idx"
+      ],
+      "reads": [
+        "n|tbl|public.sales",
+        "n|sch|public",
+        "n|col|public.sales.tenant_id",
+        "n|col|public.sales.cash_session_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "cash_sessions"
+      ],
+      "writes": [
+        "s|fk|public.cash_sessions.cash_sessions_closed_by_user_id_users_id_fkey",
+        "n|fk|public.cash_sessions.cash_sessions_closed_by_user_id_users_id_fkey",
+        "e|fk|public.cash_sessions.cash_sessions_closed_by_user_id_users_id_fkey",
+        "n|con|public.cash_sessions.cash_sessions_closed_by_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.cash_sessions",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.cash_sessions.closed_by_user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "sales"
+      ],
+      "writes": [
+        "s|fk|public.sales.sales_cash_session_id_cash_sessions_id_fkey",
+        "n|fk|public.sales.sales_cash_session_id_cash_sessions_id_fkey",
+        "e|fk|public.sales.sales_cash_session_id_cash_sessions_id_fkey",
+        "n|con|public.sales.sales_cash_session_id_cash_sessions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.sales",
+        "n|sch|public",
+        "n|tbl|public.cash_sessions",
+        "n|sch|public",
+        "n|col|public.sales.cash_session_id",
+        "n|col|public.cash_sessions.id",
+        "e|uniqueness|public.cash_sessions.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_sessions",
+        "name": "closed_by_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sales",
+        "name": "cash_session_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_sessions",
+        "name": "cash_sessions_one_open_per_tenant_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"closed_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sales",
+        "name": "sales_tenant_cash_session_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "cash_session_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_sessions",
+        "name": "cash_sessions_closed_by_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "closed_by_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sales",
+        "name": "sales_cash_session_id_cash_sessions_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cash_session_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "cash_sessions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

@@ -45,12 +45,15 @@ export const relations = defineRelations(schema, (r) => ({
     tenant: r.one.tenants({ from: r.sales.tenantId, to: r.tenants.id }),
     cashier: r.one.users({ from: r.sales.userId, to: r.users.id }),
     customer: r.one.customers({ from: r.sales.customerId, to: r.customers.id }),
+    cashSession: r.one.cashSessions({ from: r.sales.cashSessionId, to: r.cashSessions.id }),
     items: r.many.saleItems({ from: r.sales.id, to: r.saleItems.saleId }),
     payments: r.many.salePayments({ from: r.sales.id, to: r.salePayments.saleId }),
   },
   cashSessions: {
     tenant: r.one.tenants({ from: r.cashSessions.tenantId, to: r.tenants.id }),
     user: r.one.users({ from: r.cashSessions.userId, to: r.users.id }),
+    closedByUser: r.one.users({ from: r.cashSessions.closedByUserId, to: r.users.id }),
+    sales: r.many.sales({ from: r.cashSessions.id, to: r.sales.cashSessionId }),
     movements: r.many.cashMovements({
       from: r.cashSessions.id,
       to: r.cashMovements.cashSessionId,

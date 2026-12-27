@@ -17,12 +17,6 @@ import {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-type SessionWindow = {
-  id: string;
-  openedAt: Date;
-  closedAt?: Date | null;
-};
-
 export type CashMovementDetail = {
   id: string;
   type: 'in' | 'out';
@@ -33,8 +27,17 @@ export type CashMovementDetail = {
   actorEmail: string | null;
 };
 
+export type OpenSessionDetail = {
+  id: string;
+  openedAt: Date;
+  openingAmountCents: number;
+  openedByName: string | null;
+  openedByEmail: string | null;
+};
+
 /**
  * Ventas del turno agrupadas por medio:
+ * - Se vinculan por `sales.cash_session_id` (no por rangos de horario, que sufrían carreras).
  * - Solo ventas en estado 'completed' (las anuladas NO suman efectivo esperado).
  * - `count(distinct sale_id)` para no contar dos veces una venta con pago mixto.
  * - `sum(...)::float` para no desbordar int4 (techo $21,47M) en cierres acumulados.
@@ -42,17 +45,8 @@ export type CashMovementDetail = {
 async function querySessionByMethod(
   tx: Tx,
   tenantId: string,
-  window: SessionWindow,
+  sessionId: string,
 ): Promise<CashMethodRow[]> {
-  const filters = [
-    eq(sales.tenantId, tenantId),
-    eq(sales.status, 'completed'),
-    sql`${sales.soldAt} >= ${window.openedAt}`,
-  ];
-  if (window.closedAt) {
-    filters.push(sql`${sales.soldAt} <= ${window.closedAt}`);
-  }
-
   const rows = await tx
     .select({
       method: salePayments.method,
@@ -61,7 +55,13 @@ async function querySessionByMethod(
     })
     .from(salePayments)
     .innerJoin(sales, eq(salePayments.saleId, sales.id))
-    .where(and(...filters))
+    .where(
+      and(
+        eq(sales.tenantId, tenantId),
+        eq(sales.status, 'completed'),
+        eq(sales.cashSessionId, sessionId),
+      ),
+    )
     .groupBy(salePayments.method);
 
   return rows.map((row) => ({
@@ -108,15 +108,7 @@ async function querySessionMovements(
 }
 
 export async function salesInSession(tenantId: string, sessionId: string): Promise<CashMethodRow[]> {
-  return withTenant(tenantId, async (tx) => {
-    const [session] = await tx
-      .select({ id: cashSessions.id, openedAt: cashSessions.openedAt, closedAt: cashSessions.closedAt })
-      .from(cashSessions)
-      .where(and(eq(cashSessions.tenantId, tenantId), eq(cashSessions.id, sessionId)))
-      .limit(1);
-    if (!session) return [];
-    return querySessionByMethod(tx, tenantId, session);
-  });
+  return withTenant(tenantId, (tx) => querySessionByMethod(tx, tenantId, sessionId));
 }
 
 export async function movementsInSession(
@@ -126,6 +118,17 @@ export async function movementsInSession(
   return withTenant(tenantId, (tx) => querySessionMovements(tx, tenantId, sessionId));
 }
 
+export async function hasOpenCashSession(tenantId: string): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const [open] = await tx
+      .select({ id: cashSessions.id })
+      .from(cashSessions)
+      .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+      .limit(1);
+    return Boolean(open);
+  });
+}
+
 /**
  * Única fuente de verdad para el resumen de la caja abierta:
  * usada por /caja (tarjeta y preview de cierre), Topbar/Sidebar y Home para que
@@ -133,7 +136,7 @@ export async function movementsInSession(
  * efectivo completadas + ingresos manuales - retiros/gastos de efectivo).
  */
 export async function getOpenSessionOverview(tenantId: string): Promise<{
-  session: { id: string; openedAt: Date; openingAmountCents: number } | null;
+  session: OpenSessionDetail | null;
   byMethod: CashMethodRow[];
   movements: CashMovementDetail[];
   summary: CashSessionSummary | null;
@@ -144,8 +147,11 @@ export async function getOpenSessionOverview(tenantId: string): Promise<{
         id: cashSessions.id,
         openedAt: cashSessions.openedAt,
         openingAmountCents: cashSessions.openingAmountCents,
+        openedByName: users.name,
+        openedByEmail: users.email,
       })
       .from(cashSessions)
+      .leftJoin(users, eq(cashSessions.userId, users.id))
       .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
       .orderBy(desc(cashSessions.openedAt))
       .limit(1);
@@ -154,7 +160,7 @@ export async function getOpenSessionOverview(tenantId: string): Promise<{
       return { session: null, byMethod: [], movements: [], summary: null };
     }
 
-    const byMethod = await querySessionByMethod(tx, tenantId, session);
+    const byMethod = await querySessionByMethod(tx, tenantId, session.id);
     const movements = await querySessionMovements(tx, tenantId, session.id);
     const summary = summarizeCashSession(session.openingAmountCents, byMethod, null, movements);
 
@@ -163,6 +169,8 @@ export async function getOpenSessionOverview(tenantId: string): Promise<{
         id: session.id,
         openedAt: new Date(session.openedAt),
         openingAmountCents: session.openingAmountCents,
+        openedByName: session.openedByName,
+        openedByEmail: session.openedByEmail,
       },
       byMethod,
       movements,
@@ -172,18 +180,17 @@ export async function getOpenSessionOverview(tenantId: string): Promise<{
 }
 
 /**
- * Mismo cálculo ejecutado dentro de la transacción de cierre, con corte exacto en `closedAt`,
- * garantizando que el esperado persistido coincide con la fórmula mostrada en pantalla.
+ * Mismo cálculo ejecutado dentro de la transacción de cierre.
+ * Las ventas del turno se resuelven por `cash_session_id`, garantizando que toda venta
+ * que obtuvo el lock compartido antes del cierre quede incluida y ninguna posterior se cuele.
  */
 export async function computeCloseSummaryInTx(
   tx: Tx,
   tenantId: string,
-  session: { id: string; openingAmountCents: number; openedAt: Date },
+  session: { id: string; openingAmountCents: number },
   closingAmountCents: number,
-  closedAt: Date,
 ): Promise<CashSessionSummary> {
-  const window: SessionWindow = { id: session.id, openedAt: session.openedAt, closedAt };
-  const byMethod = await querySessionByMethod(tx, tenantId, window);
+  const byMethod = await querySessionByMethod(tx, tenantId, session.id);
   const movements = await querySessionMovements(tx, tenantId, session.id);
   return summarizeCashSession(session.openingAmountCents, byMethod, closingAmountCents, movements);
 }

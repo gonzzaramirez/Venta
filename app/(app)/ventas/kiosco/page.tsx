@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { QuickSale } from '@/components/sales/quick-sale';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePageContext } from '@/lib/auth-context';
+import { hasOpenCashSession } from '@/lib/cash';
 import { loadPosCatalog } from '@/lib/pos-catalog';
 
 export const instant = false;
@@ -12,7 +13,10 @@ export const instant = false;
 export default async function KioskSalePage() {
   await connection();
   const ctx = await requirePageContext('sales:create');
-  const catalog = await loadPosCatalog(ctx.tenantId);
+  const [catalog, cashOpen] = await Promise.all([
+    loadPosCatalog(ctx.tenantId),
+    hasOpenCashSession(ctx.tenantId),
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -26,7 +30,7 @@ export default async function KioskSalePage() {
           </Link>
         }
       />
-      <QuickSale products={catalog} variant="page" />
+      <QuickSale cashOpen={cashOpen} products={catalog} variant="page" />
     </div>
   );
 }

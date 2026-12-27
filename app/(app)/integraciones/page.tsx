@@ -6,6 +6,7 @@ import { saveMpConnection } from '@/app/actions/mercadopago';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { PageHeader } from '@/components/layout/page-header';
+import { ActionForm } from '@/components/ui/action-form';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -97,7 +98,11 @@ export default async function IntegrationsPage() {
           )}
         </CardHeader>
         <CardContent>
-          <form action={saveMpConnection} className="grid gap-4">
+          <ActionForm
+            action={saveMpConnection}
+            className="grid gap-4"
+            success={{ title: 'Integración de Mercado Pago guardada' }}
+          >
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
                 defaultValue={mp?.mode ?? 'simulation'}
@@ -155,7 +160,7 @@ export default async function IntegrationsPage() {
             <Button className="w-fit" type="submit">
               Guardar configuración de Mercado Pago
             </Button>
-          </form>
+          </ActionForm>
         </CardContent>
       </Card>
     </div>

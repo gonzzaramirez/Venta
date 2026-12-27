@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, test } from 'node:test';
 import { Client } from 'pg';
 import { withTenant } from '../db';
-import { cashMovements, cashSessions } from '../db/schema';
+import { cashMovements } from '../db/schema';
 import { getOpenSessionOverview, computeCloseSummaryInTx } from '../lib/cash';
 import { cancelSale, registerSale } from '../lib/sales';
 import { parseMoneyCents } from '../lib/money-validation';
@@ -37,7 +37,7 @@ after(async () => {
   await admin?.end();
 });
 
-async function fixture() {
+async function fixture(openingAmountCents = 0) {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const tenantRes = await admin.query<{ id: string }>(
     `INSERT INTO tenants (slug, name) VALUES ($1, $2) RETURNING id`,
@@ -60,7 +60,13 @@ async function fixture() {
   );
   const productId = prodRes.rows[0].id;
 
-  return { tenantId, userId, productId };
+  const sessionRes = await admin.query<{ id: string }>(
+    `INSERT INTO cash_sessions (tenant_id, user_id, opening_amount_cents) VALUES ($1, $2, $3) RETURNING id`,
+    [tenantId, userId, openingAmountCents],
+  );
+  const cashSessionId = sessionRes.rows[0].id;
+
+  return { tenantId, userId, productId, cashSessionId };
 }
 
 async function stockOf(productId: string) {
@@ -72,7 +78,7 @@ async function stockOf(productId: string) {
 }
 
 test('pago mixto + vuelto sobre la parte efectivo + idempotencia + anulación sin duplicar stock', async () => {
-  const { tenantId, userId, productId } = await fixture();
+  const { tenantId, userId, productId, cashSessionId } = await fixture();
   const clientSaleId = '22222222-2222-4222-8222-222222222222';
 
   const sale = await registerSale({
@@ -90,6 +96,7 @@ test('pago mixto + vuelto sobre la parte efectivo + idempotencia + anulación si
   });
 
   assert.equal(sale.totalCents, 300000);
+  assert.equal(sale.cashSessionId, cashSessionId);
   assert.equal(await stockOf(productId), 8);
 
   // Mismo cálculo que hace createSale tras registrar: efectivo debido y vuelto desde pagos guardados.
@@ -172,16 +179,7 @@ test('rechaza descuento mayor al subtotal, recibido insuficiente e IDs no UUID s
 });
 
 test('efectivo esperado unificado: preview de caja abierta y cierre guardan exactamente el mismo número', async () => {
-  const { tenantId, userId, productId } = await fixture();
-
-  // Apertura de $5.000 (500.000 centavos)
-  await withTenant(tenantId, (tx) =>
-    tx.insert(cashSessions).values({
-      tenantId,
-      userId,
-      openingAmountCents: 500000,
-    }),
-  );
+  const { tenantId, userId, productId } = await fixture(500000);
 
   // Venta A: $3.000 todo en efectivo -> suma $3.000 de efectivo
   await registerSale({
@@ -254,13 +252,7 @@ test('efectivo esperado unificado: preview de caja abierta y cierre guardan exac
 
   // Lo que guarda closeCashSession internamente con contado exacto:
   const closeSummary = await withTenant(tenantId, (tx) =>
-    computeCloseSummaryInTx(
-      tx,
-      tenantId,
-      overview.session!,
-      800000,
-      new Date(),
-    ),
+    computeCloseSummaryInTx(tx, tenantId, overview.session!, 800000),
   );
   assert.equal(closeSummary.expectedCashCents, overview.summary.expectedCashCents);
   assert.equal(closeSummary.differenceCents, 0);
@@ -269,4 +261,74 @@ test('efectivo esperado unificado: preview de caja abierta y cierre guardan exac
   assert.equal(parseMoneyCents('36.000'), 3600000);
   assert.equal(parseMoneyCents('36000'), 3600000);
   assert.equal(parseMoneyCents('1.500,50'), 150050);
+});
+
+test('requiere caja abierta: sin sesión abierta no se puede cobrar y solo puede haber una abierta por comercio', async () => {
+  const { tenantId, userId, productId } = await fixture();
+
+  // La sesión ya está abierta por el fixture: el índice único parcial debe impedir otra.
+  await assert.rejects(
+    admin.query(
+      `INSERT INTO cash_sessions (tenant_id, user_id, opening_amount_cents) VALUES ($1, $2, 0)`,
+      [tenantId, userId],
+    ),
+    /duplicate key|unique/i,
+  );
+
+  // Cerrar la única caja abierta: cobrar ahora debe fallar y no dejar venta escrita.
+  await admin.query(
+    `UPDATE cash_sessions SET closed_at = now(), closing_amount_cents = 0 WHERE tenant_id = $1 AND closed_at IS NULL`,
+    [tenantId],
+  );
+  await assert.rejects(
+    registerSale({
+      tenantId,
+      userId,
+      items: [{ productId, quantity: 1 }],
+      discountCents: 0,
+      method: 'cash',
+    }),
+    /caja está cerrada/i,
+  );
+  const salesRes = await admin.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM sales WHERE tenant_id = $1`,
+    [tenantId],
+  );
+  assert.equal(salesRes.rows[0].count, 0);
+});
+
+test('dos usuarios pueden vender en la misma caja abierta y cada venta guarda su cajero', async () => {
+  const { tenantId, userId, productId, cashSessionId } = await fixture();
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const user2Res = await admin.query<{ id: string }>(
+    `INSERT INTO users (google_sub, email, name) VALUES ($1, $2, $3) RETURNING id`,
+    [`sub2-${suffix}`, `${suffix}-2@fase1.test`, 'Segundo Cajero'],
+  );
+  const user2Id = user2Res.rows[0].id;
+  userIds.push(user2Id);
+
+  const sale1 = await registerSale({
+    tenantId,
+    userId,
+    items: [{ productId, quantity: 1 }],
+    discountCents: 0,
+    method: 'cash',
+  });
+  const sale2 = await registerSale({
+    tenantId,
+    userId: user2Id,
+    items: [{ productId, quantity: 1 }],
+    discountCents: 0,
+    method: 'cash',
+  });
+
+  assert.equal(sale1.cashSessionId, cashSessionId);
+  assert.equal(sale2.cashSessionId, cashSessionId);
+  assert.notEqual(sale1.userId, sale2.userId);
+  assert.equal(sale1.userId, userId);
+  assert.equal(sale2.userId, user2Id);
+
+  const overview = await getOpenSessionOverview(tenantId);
+  assert.equal(overview.summary?.cashSoldCents, 300000);
+  assert.equal(overview.byMethod.find((row) => row.method === 'cash')?.count, 2);
 });

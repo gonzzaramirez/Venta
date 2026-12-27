@@ -150,7 +150,8 @@ export default async function CashPage() {
                 {formatARS(session.openingAmountCents)}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {formatDateTimeFull(session.openedAt, tz)}
+                {formatDateTimeFull(session.openedAt, tz)} · Abrió{' '}
+                {session.openedByName ?? session.openedByEmail ?? 'Usuario'}
               </p>
             </div>
             <div className="rounded-2xl bg-card px-4 py-3.5 ring-1 ring-line">

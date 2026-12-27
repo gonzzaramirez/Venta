@@ -65,6 +65,7 @@ export function QuickStockDialog({ products }: { products: QuickStockProduct[] }
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
+  const inFlightRef = useRef(false);
 
   const byBarcode = useMemo(() => {
     const map = new Map<string, QuickStockProduct>();
@@ -141,7 +142,8 @@ export function QuickStockDialog({ products }: { products: QuickStockProduct[] }
   };
 
   const handleSubmit = () => {
-    if (lines.length === 0 || isPending) return;
+    if (lines.length === 0 || inFlightRef.current) return;
+    inFlightRef.current = true;
     setError(null);
 
     const payload = {
@@ -154,28 +156,34 @@ export function QuickStockDialog({ products }: { products: QuickStockProduct[] }
     };
 
     startTransition(async () => {
-      const res = await batchAdjustStockAction(payload);
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      try {
+        const res = await batchAdjustStockAction(payload);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        setOpen(false);
+        setLines([]);
+        setSearch('');
+        gooeyToast.success(
+          res.updated === 1
+            ? 'Stock actualizado en 1 producto'
+            : `Stock actualizado en ${res.updated} productos`,
+          {
+            description: `Motivo registrado: ${payload.reason}`,
+            duration: 3500,
+            showProgress: false,
+            showTimestamp: false,
+            preset: 'snappy',
+            sound: false,
+          },
+        );
+        router.refresh();
+      } catch {
+        setError('No se pudo actualizar el stock. Revisá la conexión e intentá de nuevo.');
+      } finally {
+        inFlightRef.current = false;
       }
-      setOpen(false);
-      setLines([]);
-      setSearch('');
-      gooeyToast.success(
-        res.updated === 1
-          ? 'Stock actualizado en 1 producto'
-          : `Stock actualizado en ${res.updated} productos`,
-        {
-          description: `Motivo registrado: ${payload.reason}`,
-          duration: 3500,
-          showProgress: false,
-          showTimestamp: false,
-          preset: 'snappy',
-          sound: false,
-        },
-      );
-      router.refresh();
     });
   };
 

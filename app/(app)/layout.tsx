@@ -47,7 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <SaleProvider products={quickProducts}>
+    <SaleProvider cashOpen={status.cash.open} products={quickProducts}>
       <SidebarProvider>
         <AppSidebar
           cash={status.cash}

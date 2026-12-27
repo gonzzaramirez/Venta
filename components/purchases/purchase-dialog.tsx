@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Plus, ScanLine, Trash2 } from 'lucide-react';
 import { createPurchase } from '@/app/actions/purchases';
@@ -60,6 +60,7 @@ export function PurchaseDialog({
   const [lines, setLines] = useState<PurchaseLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const inFlightRef = useRef(false);
 
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -113,7 +114,8 @@ export function PurchaseDialog({
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (lines.length === 0 || isPending) return;
+    if (lines.length === 0 || inFlightRef.current) return;
+    inFlightRef.current = true;
     setError(null);
 
     const payload = lines.map((line) => ({
@@ -131,24 +133,30 @@ export function PurchaseDialog({
     fd.set('items', JSON.stringify(payload));
 
     startTransition(async () => {
-      const res = await createPurchase(fd);
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      try {
+        const res = await createPurchase(fd);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        setOpen(false);
+        setLines([]);
+        setNotes('');
+        setSupplierId('none');
+        gooeyToast.success(`Compra #${res.purchaseNumber} registrada`, {
+          description: `${formatARS(res.totalCents)} · Stock y costos actualizados.`,
+          duration: 4500,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+      } catch {
+        setError('No se pudo registrar la compra. Revisá la conexión e intentá de nuevo.');
+      } finally {
+        inFlightRef.current = false;
       }
-      setOpen(false);
-      setLines([]);
-      setNotes('');
-      setSupplierId('none');
-      gooeyToast.success(`Compra #${res.purchaseNumber} registrada`, {
-        description: `${formatARS(res.totalCents)} · Stock y costos actualizados.`,
-        duration: 4500,
-        showProgress: false,
-        showTimestamp: false,
-        preset: 'snappy',
-        sound: false,
-      });
-      router.refresh();
     });
   };
 

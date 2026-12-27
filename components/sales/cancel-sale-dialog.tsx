@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Ban } from 'lucide-react';
 import { cancelSaleAction } from '@/app/actions/sales';
@@ -39,10 +39,12 @@ export function CancelSaleButton({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const inFlightRef = useRef(false);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isPending) return;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setError(null);
     const formData = new FormData(event.currentTarget);
 
@@ -67,6 +69,8 @@ export function CancelSaleButton({
       } catch (cause) {
         if (isRedirectError(cause)) return;
         setError('No se pudo anular la venta. Revisá tu sesión e intentá de nuevo.');
+      } finally {
+        inFlightRef.current = false;
       }
     });
   };

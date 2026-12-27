@@ -108,6 +108,7 @@ export function GlobalCatalogDialog() {
   const [addingBarcode, setAddingBarcode] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const requestIdRef = useRef(0);
+  const addInFlightRef = useRef(false);
 
   const sourcesQueryParam = useMemo(() => {
     if (multiMode) {
@@ -261,66 +262,78 @@ export function GlobalCatalogDialog() {
   };
 
   const handleAddSingle = (item: OnlineCatalogItem) => {
-    if (isPending || item.inCatalog) return;
+    if (addInFlightRef.current || item.inCatalog) return;
+    addInFlightRef.current = true;
     setError(null);
     setAddingBarcode(item.barcode);
     const payload = [toPayloadItem(item)];
     startTransition(async () => {
-      const res = await addFromGlobalCatalogAction(payload);
-      setAddingBarcode(null);
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      try {
+        const res = await addFromGlobalCatalogAction(payload);
+        setAddingBarcode(null);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        markAddedLocally([item.barcode]);
+        gooeyToast.success(`"${item.name}" agregado a tu catálogo`, {
+          description:
+            payload[0].stockQuantity && payload[0].stockQuantity > 0
+              ? `Stock inicial: ${payload[0].stockQuantity} · con foto y código de barras.`
+              : 'Ya quedó guardado con su código de barras y foto.',
+          duration: 3500,
+          showProgress: false,
+          showTimestamp: false,
+          preset: 'snappy',
+          sound: false,
+        });
+        router.refresh();
+      } finally {
+        addInFlightRef.current = false;
+        setAddingBarcode(null);
       }
-      markAddedLocally([item.barcode]);
-      gooeyToast.success(`"${item.name}" agregado a tu catálogo`, {
-        description:
-          payload[0].stockQuantity && payload[0].stockQuantity > 0
-            ? `Stock inicial: ${payload[0].stockQuantity} · con foto y código de barras.`
-            : 'Ya quedó guardado con su código de barras y foto.',
-        duration: 3500,
-        showProgress: false,
-        showTimestamp: false,
-        preset: 'snappy',
-        sound: false,
-      });
-      router.refresh();
     });
   };
 
   const handleAddBatch = () => {
-    if (isPending || readyBatchItems.length === 0) return;
+    if (addInFlightRef.current || readyBatchItems.length === 0) return;
+    addInFlightRef.current = true;
     setError(null);
     setAddingBarcode('__batch__');
     const payload = readyBatchItems.map(toPayloadItem);
     const barcodes = readyBatchItems.map((i) => i.barcode);
 
     startTransition(async () => {
-      const res = await addFromGlobalCatalogAction(payload);
-      setAddingBarcode(null);
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      try {
+        const res = await addFromGlobalCatalogAction(payload);
+        setAddingBarcode(null);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        markAddedLocally(barcodes);
+        const count = res.added + res.reactivated;
+        gooeyToast.success(
+          count === 1
+            ? '1 producto agregado a tu catálogo'
+            : `${count} productos agregados a tu catálogo`,
+          {
+            description:
+              res.skippedExisting > 0
+                ? `${res.skippedExisting} ya existían en tu catálogo.`
+                : 'Fotos, categorías y stock inicial ya quedaron guardados.',
+            duration: 4000,
+            showProgress: false,
+            showTimestamp: false,
+            preset: 'snappy',
+            sound: false,
+          },
+        );
+        router.refresh();
+      } finally {
+        addInFlightRef.current = false;
+        setAddingBarcode(null);
       }
-      markAddedLocally(barcodes);
-      const count = res.added + res.reactivated;
-      gooeyToast.success(
-        count === 1
-          ? '1 producto agregado a tu catálogo'
-          : `${count} productos agregados a tu catálogo`,
-        {
-          description:
-            res.skippedExisting > 0
-              ? `${res.skippedExisting} ya existían en tu catálogo.`
-              : 'Fotos, categorías y stock inicial ya quedaron guardados.',
-          duration: 4000,
-          showProgress: false,
-          showTimestamp: false,
-          preset: 'snappy',
-          sound: false,
-        },
-      );
-      router.refresh();
     });
   };
 

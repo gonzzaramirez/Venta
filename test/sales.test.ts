@@ -4,6 +4,7 @@ import { afterEach, test } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { db, withTenant } from '../db';
 import {
+  cashSessions,
   products,
   saleItems,
   salePayments,
@@ -38,7 +39,7 @@ async function fixture(stock: string) {
     .returning();
   userIds.push(user.id);
 
-  // Producto dentro de withTenant para respetar RLS con rol venta_app (NOBYPASSRLS).
+  // Producto y caja abierta dentro de withTenant para respetar RLS con rol venta_app (NOBYPASSRLS).
   const [product] = await withTenant(tenant.id, (tx) =>
     tx
       .insert(products)
@@ -52,11 +53,18 @@ async function fixture(stock: string) {
       .returning(),
   );
 
-  return { tenant, user, product };
+  const [openSession] = await withTenant(tenant.id, (tx) =>
+    tx
+      .insert(cashSessions)
+      .values({ tenantId: tenant.id, userId: user.id, openingAmountCents: 0 })
+      .returning({ id: cashSessions.id }),
+  );
+
+  return { tenant, user, product, cashSessionId: openSession.id };
 }
 
-test('a sale records totals, payment, items and reduces stock', async () => {
-  const { tenant, user, product } = await fixture('5');
+test('a sale records totals, payment, items, session and reduces stock', async () => {
+  const { tenant, user, product, cashSessionId } = await fixture('5');
   const sale = await registerSale({
     tenantId: tenant.id,
     userId: user.id,
@@ -68,6 +76,7 @@ test('a sale records totals, payment, items and reduces stock', async () => {
   assert.equal(sale.subtotalCents, 2500);
   assert.equal(sale.discountCents, 100);
   assert.equal(sale.totalCents, 2400);
+  assert.equal(sale.cashSessionId, cashSessionId);
 
   const [updated, items, payments, movements] = await withTenant(tenant.id, async (tx) => {
     const [p] = await tx.select().from(products).where(eq(products.id, product.id));

@@ -14,10 +14,12 @@ import {
 
 export function SaleDialog({
   products,
+  cashOpen,
   open,
   onOpenChange,
 }: {
   products: PosProduct[];
+  cashOpen: boolean;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }) {
@@ -46,7 +48,7 @@ export function SaleDialog({
           </Link>
         </DialogHeader>
         <div className="min-h-0 overflow-y-auto">
-          <QuickSale onClose={() => onOpenChange(false)} products={products} />
+          <QuickSale cashOpen={cashOpen} onClose={() => onOpenChange(false)} products={products} />
         </div>
       </DialogContent>
     </Dialog>

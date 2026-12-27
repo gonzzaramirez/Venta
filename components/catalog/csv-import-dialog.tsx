@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { importCatalogCsv, importStockCsv } from '@/app/actions/catalog-import';
@@ -31,6 +31,7 @@ export function CsvImportDialog() {
   const [csvText, setCsvText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const inFlightRef = useRef(false);
 
   const parsedCatalog = useMemo(() => {
     if (mode !== 'catalog' || !csvText.trim()) return null;
@@ -69,57 +70,64 @@ export function CsvImportDialog() {
   };
 
   const handleImport = () => {
-    if (validCount === 0 || isPending) return;
+    if (validCount === 0 || inFlightRef.current) return;
+    inFlightRef.current = true;
     setError(null);
     const fd = new FormData();
     fd.set('csv', csvText);
 
     startTransition(async () => {
-      if (mode === 'stock') {
-        const res = await importStockCsv(fd);
+      try {
+        if (mode === 'stock') {
+          const res = await importStockCsv(fd);
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+          setOpen(false);
+          setCsvText('');
+          gooeyToast.success(`Stock actualizado en ${res.updated} productos`, {
+            description:
+              res.notFound > 0
+                ? `${res.notFound} códigos no estaban en tu catálogo.`
+                : 'Todos los movimientos quedaron registrados.',
+            duration: 4500,
+            showProgress: false,
+            showTimestamp: false,
+            preset: 'snappy',
+            sound: false,
+          });
+          router.refresh();
+          return;
+        }
+
+        const res = await importCatalogCsv(fd);
         if (!res.ok) {
           setError(res.error);
           return;
         }
         setOpen(false);
         setCsvText('');
-        gooeyToast.success(`Stock actualizado en ${res.updated} productos`, {
-          description:
-            res.notFound > 0
-              ? `${res.notFound} códigos no estaban en tu catálogo.`
-              : 'Todos los movimientos quedaron registrados.',
-          duration: 4500,
-          showProgress: false,
-          showTimestamp: false,
-          preset: 'snappy',
-          sound: false,
-        });
+        gooeyToast.success(
+          `Catálogo importado: ${res.created} nuevos, ${res.updated} actualizados`,
+          {
+            description:
+              res.skippedErrors > 0
+                ? `${res.skippedErrors} filas con error fueron omitidas.`
+                : 'Todos los productos ya están disponibles para vender.',
+            duration: 4500,
+            showProgress: false,
+            showTimestamp: false,
+            preset: 'snappy',
+            sound: false,
+          },
+        );
         router.refresh();
-        return;
+      } catch {
+        setError('No se pudo completar la importación. Revisá la conexión e intentá de nuevo.');
+      } finally {
+        inFlightRef.current = false;
       }
-
-      const res = await importCatalogCsv(fd);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      setOpen(false);
-      setCsvText('');
-      gooeyToast.success(
-        `Catálogo importado: ${res.created} nuevos, ${res.updated} actualizados`,
-        {
-          description:
-            res.skippedErrors > 0
-              ? `${res.skippedErrors} filas con error fueron omitidas.`
-              : 'Todos los productos ya están disponibles para vender.',
-          duration: 4500,
-          showProgress: false,
-          showTimestamp: false,
-          preset: 'snappy',
-          sound: false,
-        },
-      );
-      router.refresh();
     });
   };
 

@@ -6,6 +6,7 @@ import { Archive, MoreHorizontal, Pencil } from 'lucide-react';
 import { deactivateSupplier, updateSupplier } from '@/app/actions/suppliers';
 import { appTableFeatures, DataTable } from '@/components/data-table/data-table';
 import { TextField } from '@/components/forms/text-field';
+import { ActionForm } from '@/components/ui/action-form';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -56,7 +57,7 @@ function SupplierRowActions({ supplier }: { supplier: SupplierRow }) {
             Editar
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <form action={deactivateSupplier}>
+          <ActionForm action={deactivateSupplier} className="contents" silent>
             <input name="id" type="hidden" value={supplier.id} />
             <DropdownMenuItem
               render={
@@ -67,7 +68,7 @@ function SupplierRowActions({ supplier }: { supplier: SupplierRow }) {
               }
               variant="destructive"
             />
-          </form>
+          </ActionForm>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -80,12 +81,11 @@ function SupplierRowActions({ supplier }: { supplier: SupplierRow }) {
               </DialogTitle>
               <DialogDescription>Actualizá los datos de contacto y CUIT.</DialogDescription>
             </DialogHeader>
-            <form
-              action={async (fd) => {
-                await updateSupplier(fd);
-                setEditOpen(false);
-              }}
+            <ActionForm
+              action={updateSupplier}
               className="grid gap-4"
+              onSuccess={() => setEditOpen(false)}
+              success={{ title: 'Proveedor actualizado' }}
             >
               <input name="id" type="hidden" value={supplier.id} />
               <TextField defaultValue={supplier.name} label="Nombre" name="name" required />
@@ -101,7 +101,7 @@ function SupplierRowActions({ supplier }: { supplier: SupplierRow }) {
               <Button size="lg" type="submit">
                 Guardar cambios
               </Button>
-            </form>
+            </ActionForm>
           </DialogContent>
         </Dialog>
       ) : null}

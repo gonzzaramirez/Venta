@@ -6,6 +6,7 @@ import { DateRangeFilter } from '@/components/analytics/date-range-filter';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
 import { PageHeader } from '@/components/layout/page-header';
+import { ActionForm } from '@/components/ui/action-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -124,7 +125,12 @@ export default async function ExpensesPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={createExpense} className="grid gap-4">
+            <ActionForm
+              action={createExpense}
+              className="grid gap-4"
+              resetOnSuccess
+              success={{ title: 'Gasto registrado' }}
+            >
               <SelectField
                 defaultValue="servicios"
                 label="Categoría"
@@ -173,7 +179,7 @@ export default async function ExpensesPage({
               <Button size="lg" type="submit">
                 Registrar gasto
               </Button>
-            </form>
+            </ActionForm>
           </CardContent>
         </Card>
 
@@ -225,7 +231,7 @@ export default async function ExpensesPage({
                         {formatARS(row.amountCents)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <form action={deleteExpense}>
+                        <ActionForm action={deleteExpense} silent>
                           <input name="id" type="hidden" value={row.id} />
                           <Button
                             aria-label={`Eliminar ${row.description}`}
@@ -235,7 +241,7 @@ export default async function ExpensesPage({
                           >
                             <Trash2 className="size-3.5" />
                           </Button>
-                        </form>
+                        </ActionForm>
                       </TableCell>
                     </TableRow>
                   ))

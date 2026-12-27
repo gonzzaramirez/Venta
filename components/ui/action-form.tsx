@@ -9,6 +9,10 @@ import { cn } from '@/lib/utils';
 /**
  * Formulario que llama a una server action, muestra el toast del resultado y
  * refresca los datos. Evita repetir try/catch en cada diálogo.
+ *
+ * Protecciones anti doble click / doble submit:
+ * - `inFlightRef` bloquea sincrónicamente cualquier segundo submit mientras el primero corre.
+ * - `fieldset disabled` desactiva inputs y botones mientras `pending`.
  */
 export function ActionForm({
   action,
@@ -17,13 +21,16 @@ export function ActionForm({
   className,
   onSuccess,
   resetOnSuccess = false,
+  silent = false,
 }: {
-  action: (formData: FormData) => Promise<ActionResult | void>;
+  action: (formData: FormData) => Promise<unknown> | unknown;
   success?: { title: string; description?: string };
   children: ReactNode;
   className?: string;
   onSuccess?: (result: ActionResult | void) => void;
   resetOnSuccess?: boolean;
+  /** No mostrar toast de éxito (útil para acciones nativas simples como borrar). */
+  silent?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -39,13 +46,34 @@ export function ActionForm({
 
     startTransition(async () => {
       try {
-        const result = await action(formData);
-        const title = result?.title ?? success?.title ?? 'Listo';
-        const description = result?.description ?? success?.description;
-        notify(title, description);
+        const rawResult = await action(formData);
+        const result =
+          rawResult && typeof rawResult === 'object'
+            ? (rawResult as Partial<ActionResult>)
+            : undefined;
+
+        if (result && result.ok === false) {
+          notify(
+            typeof result.title === 'string' && result.title ? result.title : 'No se pudo completar',
+            typeof result.description === 'string' ? result.description : undefined,
+            'error',
+          );
+          return;
+        }
+
+        if (!silent) {
+          const title =
+            (typeof result?.title === 'string' && result.title) ||
+            success?.title ||
+            'Listo';
+          const description =
+            (typeof result?.description === 'string' ? result.description : undefined) ??
+            success?.description;
+          notify(title, description);
+        }
         if (resetOnSuccess) formRef.current?.reset();
         router.refresh();
-        onSuccess?.(result);
+        onSuccess?.(result ? (result as ActionResult) : undefined);
       } catch (cause) {
         if (isRedirectError(cause)) {
           // La navegación ya la hace el router; cerramos/limpiamos sin mostrar error.
