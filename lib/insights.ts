@@ -224,7 +224,10 @@ export type Insight = {
 };
 
 /** Sugerencias determinísticas: sin IA, sin costo, siempre con un dato detrás. */
-export function buildInsights(snapshot: Snapshot): Insight[] {
+export function buildInsights(
+  snapshot: Snapshot,
+  options: { canViewCashExpected?: boolean } = {},
+): Insight[] {
   const insights: Insight[] = [];
   const { today, yesterday, lowStock, sessionByMethod, cashExpectedCents, bestHour, topProduct, slowProduct } =
     snapshot;
@@ -264,7 +267,9 @@ export function buildInsights(snapshot: Snapshot): Insight[] {
         title: `${pct}% de la caja de hoy fue ${label}`,
         detail:
           top.method === 'cash'
-            ? `Tené cambio: el efectivo esperado es ${formatMoney(cashExpectedCents)}.`
+            ? options.canViewCashExpected === false
+              ? 'Tené cambio suficiente en el cajón para el resto del turno.'
+              : `Tené cambio: el efectivo esperado es ${formatMoney(cashExpectedCents)}.`
             : `Cobraste ${formatMoney(top.totalCents)} sin tocar efectivo. Buen momento para un retiro parcial.`,
       });
     }

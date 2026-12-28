@@ -38,10 +38,10 @@ function isTypingTarget(target: EventTarget | null) {
 export function Topbar({
   cashOpen,
   cashExpectedCents,
-  role = 'owner',
+  role = 'employee',
 }: {
   cashOpen: boolean;
-  cashExpectedCents: number;
+  cashExpectedCents: number | null;
   role?: MemberRole;
 }) {
   const pathname = usePathname();
@@ -111,7 +111,11 @@ export function Topbar({
                 cashOpen ? 'bg-[#5fbf35]' : 'bg-muted-foreground/50',
               )}
             />
-            {cashOpen ? `Caja · ${formatARS(cashExpectedCents)}` : 'Caja cerrada'}
+            {cashOpen
+              ? cashExpectedCents !== null
+                ? `Caja · ${formatARS(cashExpectedCents)}`
+                : 'Caja abierta'
+              : 'Caja cerrada'}
           </span>
 
           <Button

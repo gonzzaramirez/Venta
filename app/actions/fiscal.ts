@@ -14,7 +14,7 @@ import { requireActionContext } from '@/lib/auth-context';
 import { encryptSecret } from '@/lib/crypto';
 
 export async function saveFiscalConfig(formData: FormData) {
-  const ctx = await requireActionContext('team:manage');
+  const ctx = await requireActionContext('fiscal:manage');
   const cuit = normalizeCuit(String(formData.get('cuit') ?? ''));
   if (cuit.length !== 11) {
     throw new Error('El CUIT debe tener 11 dígitos');

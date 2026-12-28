@@ -1,6 +1,6 @@
-import { and, desc, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { OpenCashForm } from '@/components/cash/open-cash-form';
 import { CloseCashForm } from '@/components/cash/close-cash-form';
@@ -11,19 +11,36 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { MethodChip, methodColor } from '@/components/ui/data';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
-import { cashSessions } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { cashSessions, users } from '@/db/schema';
+import { requirePageContext } from '@/lib/auth-context';
 import { getOpenSessionOverview } from '@/lib/cash';
 import { formatARS, formatDateTimeFull, formatTime } from '@/lib/format';
 import { hasPermission } from '@/lib/permissions';
 
 export const instant = false;
 
+const sessionOpener = alias(users, 'session_opener');
+const sessionCloser = alias(users, 'session_closer');
+
+function userLabel(name: string | null, email: string | null) {
+  return name ?? email ?? null;
+}
+
+function ActorLine({ role, name }: { role: string; name: string | null }) {
+  if (!name) return null;
+  return (
+    <span
+      className="mt-0.5 block max-w-32 truncate text-[11px] leading-snug font-normal text-muted-foreground"
+      title={`${role}: ${name}`}
+    >
+      {role} <span className="font-medium text-ink/80">{name}</span>
+    </span>
+  );
+}
+
 export default async function CashPage() {
   await connection();
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('cash:operate');
   const tenantId = ctx.tenantId;
   const tz = ctx.timezone;
   const canViewExpected = hasPermission(ctx.role, 'cash:view_expected');
@@ -38,9 +55,23 @@ export default async function CashPage() {
 
   const closedRows = await withTenant(tenantId, (tx) =>
     tx
-      .select()
+      .select({
+        id: cashSessions.id,
+        openedAt: cashSessions.openedAt,
+        closedAt: cashSessions.closedAt,
+        expectedCashCents: cashSessions.expectedCashCents,
+        closingAmountCents: cashSessions.closingAmountCents,
+        differenceCents: cashSessions.differenceCents,
+        notes: cashSessions.notes,
+        openedByName: sessionOpener.name,
+        openedByEmail: sessionOpener.email,
+        closedByName: sessionCloser.name,
+        closedByEmail: sessionCloser.email,
+      })
       .from(cashSessions)
-      .where(and(isNotNull(cashSessions.closedAt)))
+      .leftJoin(sessionOpener, eq(cashSessions.userId, sessionOpener.id))
+      .leftJoin(sessionCloser, eq(cashSessions.closedByUserId, sessionCloser.id))
+      .where(and(eq(cashSessions.tenantId, tenantId), isNotNull(cashSessions.closedAt)))
       .orderBy(desc(cashSessions.closedAt))
       .limit(8),
   ).then((rows) =>
@@ -56,6 +87,8 @@ export default async function CashPage() {
         counted,
         difference,
         notes: row.notes,
+        openedBy: userLabel(row.openedByName, row.openedByEmail) ?? 'Usuario',
+        closedBy: userLabel(row.closedByName, row.closedByEmail),
       };
     }),
   );
@@ -99,40 +132,61 @@ export default async function CashPage() {
           <Card>
             <CardHeader>
               <CardTitle>Últimos cierres registrados</CardTitle>
-              <CardDescription>Se muestran los valores que quedaron guardados en cada cierre.</CardDescription>
+              <CardDescription>
+                Quién abrió y cerró cada turno, con los valores que quedaron guardados al cerrar.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Apertura</TableHead>
-                    <TableHead className="text-right">Esperado</TableHead>
-                    <TableHead className="text-right">Contado</TableHead>
-                    <TableHead className="text-right">Diferencia</TableHead>
+                    <TableHead className="px-1.5">Apertura</TableHead>
+                    {canViewExpected ? (
+                      <TableHead className="px-1.5 text-right">Esperado</TableHead>
+                    ) : null}
+                    <TableHead className="px-1.5 text-right">Contado</TableHead>
+                    {canViewExpected ? (
+                      <TableHead className="px-1.5 text-right">Diferencia</TableHead>
+                    ) : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {closedRows.length === 0 ? (
                     <TableRow>
-                      <TableCell className="h-20 text-center text-muted-foreground" colSpan={4}>
+                      <TableCell
+                        className="h-20 px-1.5 text-center text-muted-foreground"
+                        colSpan={canViewExpected ? 4 : 2}
+                      >
                         Todavía no hay cierres.
                       </TableCell>
                     </TableRow>
                   ) : (
                     closedRows.slice(0, 4).map((row) => (
                       <TableRow key={row.id}>
-                        <TableCell className="text-muted-foreground">
-                          {renderDateLink(row.openedAt, row.id)}
+                        <TableCell className="px-1.5 text-muted-foreground">
+                          <div className="leading-tight">
+                            <div>{renderDateLink(row.openedAt, row.id)}</div>
+                            <ActorLine name={row.openedBy} role="Abrió" />
+                            <ActorLine name={row.closedBy} role="Cerró" />
+                          </div>
                         </TableCell>
-                        <TableCell className="nums text-right">{formatARS(row.expected)}</TableCell>
-                        <TableCell className="nums text-right">{formatARS(row.counted)}</TableCell>
-                        <TableCell
-                          className={`nums text-right font-medium ${row.difference === 0 ? 'text-forest-ink' : 'text-warn'}`}
-                        >
-                          {row.difference === 0
-                            ? 'Cuadrada'
-                            : `${row.difference > 0 ? '+' : '-'}${formatARS(Math.abs(row.difference))}`}
+                        {canViewExpected ? (
+                          <TableCell className="nums px-1.5 text-right">
+                            {formatARS(row.expected)}
+                          </TableCell>
+                        ) : null}
+                        <TableCell className="nums px-1.5 text-right">
+                          {formatARS(row.counted)}
                         </TableCell>
+                        {canViewExpected ? (
+                          <TableCell
+                            className={`nums px-1.5 text-right font-medium ${row.difference === 0 ? 'text-forest-ink' : 'text-warn'}`}
+                          >
+                            {row.difference === 0
+                              ? 'Cuadrada'
+                              : `${row.difference > 0 ? '+' : '-'}${formatARS(Math.abs(row.difference))}`}
+                          </TableCell>
+                        ) : null}
                       </TableRow>
                     ))
                   )}
@@ -164,16 +218,28 @@ export default async function CashPage() {
                 {formatARS(cashOutCents)}
               </p>
             </div>
-            <div className="rounded-2xl bg-forest-deep px-4 py-3.5 text-paper">
-              <p className="text-[11.5px] font-medium text-paper/50">Efectivo esperado</p>
-              <p className="nums display mt-1 text-[24px] leading-none font-bold text-lime-voltage">
-                {formatARS(expectedCents)}
-              </p>
-              <p className="mt-1 text-[11px] text-paper/50">
-                Apertura + efectivo vendido {cashInCents > 0 ? `+ ${formatARS(cashInCents)}` : ''}{' '}
-                {cashOutCents > 0 ? `- ${formatARS(cashOutCents)}` : ''}
-              </p>
-            </div>
+            {canViewExpected ? (
+              <div className="rounded-2xl bg-forest-deep px-4 py-3.5 text-paper">
+                <p className="text-[11.5px] font-medium text-paper/50">Efectivo esperado</p>
+                <p className="nums display mt-1 text-[24px] leading-none font-bold text-lime-voltage">
+                  {formatARS(expectedCents)}
+                </p>
+                <p className="mt-1 text-[11px] text-paper/50">
+                  Apertura + efectivo vendido {cashInCents > 0 ? `+ ${formatARS(cashInCents)}` : ''}{' '}
+                  {cashOutCents > 0 ? `- ${formatARS(cashOutCents)}` : ''}
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-muted px-4 py-3.5 ring-1 ring-line">
+                <p className="text-[11.5px] font-medium text-muted-foreground">Cierre a ciegas</p>
+                <p className="display mt-1 text-[18px] leading-tight font-semibold text-ink">
+                  Contá el efectivo real
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  El esperado y la diferencia los revisa un responsable.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -309,10 +375,14 @@ export default async function CashPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Cerrar caja</CardTitle>
-                <CardDescription>Contá el efectivo real del cajón. La diferencia aparece al instante.</CardDescription>
+                <CardDescription>
+                  {canViewExpected
+                    ? 'Contá el efectivo real del cajón. La diferencia aparece al instante.'
+                    : 'Contá el efectivo real del cajón. El estado de la caja se registra a ciegas.'}
+                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <CloseCashForm expectedCents={expectedCents} />
+                <CloseCashForm expectedCents={canViewExpected ? expectedCents : null} />
                 <div className="rounded-xl border border-dashed border-line p-3">
                   <p className="mb-2 text-[11.5px] text-muted-foreground">
                     ¿Falta cargar un retiro de último momento? Registralo acá antes de cerrar para que la
@@ -336,7 +406,8 @@ export default async function CashPage() {
         <CardHeader>
           <CardTitle>Cierres anteriores</CardTitle>
           <CardDescription>
-            Últimos 8 cierres con los montos guardados al cerrar{canViewExpected ? ' (tocá la apertura para ver o imprimir el resumen)' : ''}.
+            Últimos 8 cierres con quién los abrió y cerró y los montos guardados al cerrar
+            {canViewExpected ? ' (tocá la apertura para ver o imprimir el resumen)' : ''}.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -345,16 +416,23 @@ export default async function CashPage() {
               <TableRow>
                 <TableHead>Apertura</TableHead>
                 <TableHead>Cierre</TableHead>
-                <TableHead className="text-right">Esperado</TableHead>
+                {canViewExpected ? (
+                  <TableHead className="text-right">Esperado</TableHead>
+                ) : null}
                 <TableHead className="text-right">Contado</TableHead>
-                <TableHead className="text-right">Diferencia</TableHead>
+                {canViewExpected ? (
+                  <TableHead className="text-right">Diferencia</TableHead>
+                ) : null}
                 <TableHead>Notas</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {closedRows.length === 0 ? (
                 <TableRow>
-                  <TableCell className="h-20 text-center text-muted-foreground" colSpan={6}>
+                  <TableCell
+                    className="h-20 text-center text-muted-foreground"
+                    colSpan={canViewExpected ? 6 : 4}
+                  >
                     Todavía no hay cierres registrados.
                   </TableCell>
                 </TableRow>
@@ -362,26 +440,36 @@ export default async function CashPage() {
                 closedRows.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="text-muted-foreground">
-                      {renderDateLink(row.openedAt, row.id)}
+                      <div className="leading-tight">
+                        <div>{renderDateLink(row.openedAt, row.id)}</div>
+                        <ActorLine name={row.openedBy} role="Abrió" />
+                      </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {row.closedAt ? formatDateTimeFull(row.closedAt, tz) : '—'}
+                      <div className="leading-tight">
+                        <div>{row.closedAt ? formatDateTimeFull(row.closedAt, tz) : '—'}</div>
+                        <ActorLine name={row.closedBy} role="Cerró" />
+                      </div>
                     </TableCell>
-                    <TableCell className="nums text-right">{formatARS(row.expected)}</TableCell>
+                    {canViewExpected ? (
+                      <TableCell className="nums text-right">{formatARS(row.expected)}</TableCell>
+                    ) : null}
                     <TableCell className="nums text-right">{formatARS(row.counted)}</TableCell>
-                    <TableCell className="text-right">
-                      <span
-                        className={
-                          row.difference === 0
-                            ? 'nums rounded-full bg-ok-soft px-2 py-0.5 text-[11.5px] font-medium text-forest-ink'
-                            : 'nums rounded-full bg-warn-soft px-2 py-0.5 text-[11.5px] font-medium text-warn'
-                        }
-                      >
-                        {row.difference === 0
-                          ? 'Cuadrada'
-                          : `${row.difference > 0 ? '+' : '-'}${formatARS(Math.abs(row.difference))}`}
-                      </span>
-                    </TableCell>
+                    {canViewExpected ? (
+                      <TableCell className="text-right">
+                        <span
+                          className={
+                            row.difference === 0
+                              ? 'nums rounded-full bg-ok-soft px-2 py-0.5 text-[11.5px] font-medium text-forest-ink'
+                              : 'nums rounded-full bg-warn-soft px-2 py-0.5 text-[11.5px] font-medium text-warn'
+                          }
+                        >
+                          {row.difference === 0
+                            ? 'Cuadrada'
+                            : `${row.difference > 0 ? '+' : '-'}${formatARS(Math.abs(row.difference))}`}
+                        </span>
+                      </TableCell>
+                    ) : null}
                     <TableCell className="max-w-40 truncate text-muted-foreground">
                       {row.notes ?? '—'}
                     </TableCell>

@@ -17,6 +17,8 @@ test('employee role has operational access only and cannot see costs or admin se
   assert.equal(hasPermission('employee', 'reports:view'), false);
   assert.equal(hasPermission('employee', 'activity:view'), false);
   assert.equal(hasPermission('employee', 'team:manage'), false);
+  assert.equal(hasPermission('employee', 'fiscal:manage'), false);
+  assert.equal(hasPermission('employee', 'integrations:manage'), false);
 });
 
 test('route gating blocks restricted pages for employees while allowing owners and admins', () => {
@@ -34,9 +36,19 @@ test('route gating blocks restricted pages for employees while allowing owners a
 
   assert.equal(canAccessRoute('admin', '/reportes'), true);
   assert.equal(canAccessRoute('admin', '/facturacion'), true);
-  assert.equal(canAccessRoute('admin', '/integraciones'), true);
+  assert.equal(canAccessRoute('admin', '/integraciones'), false);
   assert.equal(canAccessRoute('admin', '/empleados'), true);
   assert.equal(canAccessRoute('owner', '/empleados'), true);
+  assert.equal(canAccessRoute('owner', '/integraciones'), true);
+});
+
+test('owner is the only role allowed to manage fiscal and Mercado Pago credentials', () => {
+  assert.equal(hasPermission('owner', 'fiscal:manage'), true);
+  assert.equal(hasPermission('owner', 'integrations:manage'), true);
+  assert.equal(hasPermission('admin', 'fiscal:manage'), false);
+  assert.equal(hasPermission('admin', 'integrations:manage'), false);
+  assert.equal(hasPermission('owner', 'team:manage'), true);
+  assert.equal(hasPermission('admin', 'team:manage'), true);
 });
 
 test('role management hierarchy protects owners and limits admins to employees', () => {

@@ -1,6 +1,5 @@
 import { desc, eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Activity, ArrowLeftRight, Package, ShoppingCart } from 'lucide-react';
 import Image from 'next/image';
@@ -8,7 +7,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { withTenant } from '@/db';
 import { auditLog, products, stockMovements, users } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 import {
   argentinaDateKey,
   formatARS,
@@ -51,9 +50,7 @@ export default async function ActivityPage({
 }) {
   await connection();
   const { tipo } = await searchParams;
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('activity:view');
   const tenantId = ctx.tenantId;
   const filter: FilterKey = tipo && tipo in FILTERS ? (tipo as FilterKey) : 'todo';
 

@@ -9,7 +9,7 @@ import { encryptSecret } from '@/lib/crypto';
 import { reconcileCashSessionWithMp } from '@/lib/mercadopago';
 
 export async function saveMpConnection(formData: FormData) {
-  const ctx = await requireActionContext('team:manage');
+  const ctx = await requireActionContext('integrations:manage');
   const mode = String(formData.get('mode') ?? 'simulation') === 'live' ? 'live' : 'simulation';
   const active = formData.get('active') === 'on';
   const accessToken = String(formData.get('accessToken') ?? '').trim();

@@ -1,6 +1,5 @@
 import { desc, eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { ArrowRight } from 'lucide-react';
 import { CashMovementButton } from '@/components/cash/cash-movement-dialog';
@@ -12,7 +11,7 @@ import { MethodChip } from '@/components/ui/data';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
 import { salePayments, sales, users } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 import { formatARS, formatTime } from '@/lib/format';
 import { tenantDayStartSql } from '@/lib/timezone';
 import { cn } from '@/lib/utils';
@@ -26,9 +25,7 @@ export default async function SalesPage({
 }) {
   await connection();
   const { sold } = await searchParams;
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('sales:create');
   const tenantId = ctx.tenantId;
 
   const dayStart = tenantDayStartSql(ctx.timezone);

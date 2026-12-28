@@ -84,7 +84,7 @@ export function AppSidebar({
   tenantName: string;
   userName: string;
   role: 'owner' | 'admin' | 'employee';
-  cash: { open: boolean; expectedCents: number };
+  cash: { open: boolean; expectedCents: number | null };
   lowStockCount?: number;
 }) {
   const pathname = usePathname();
@@ -186,10 +186,18 @@ export function AppSidebar({
               <ChevronRight className="size-3.5 text-muted-foreground/60" />
             </div>
             <p className="nums mt-2 font-display text-[19px] leading-none font-semibold text-forest-ink">
-              {cash.open ? formatARS(cash.expectedCents) : '—'}
+              {cash.open
+                ? cash.expectedCents !== null
+                  ? formatARS(cash.expectedCents)
+                  : 'Caja abierta'
+                : '—'}
             </p>
             <p className="mt-1 text-[10.5px] text-muted-foreground">
-              {cash.open ? 'Efectivo esperado' : 'Abrí la caja para empezar'}
+              {cash.open
+                ? cash.expectedCents !== null
+                  ? 'Efectivo esperado'
+                  : 'Cierre a ciegas'
+                : 'Abrí la caja para empezar'}
             </p>
           </Link>
         </div>

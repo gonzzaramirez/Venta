@@ -29,7 +29,11 @@ const unitLabel: Record<string, string> = {
 
 const helper = createColumnHelper<typeof appTableFeatures, ProductRow>();
 
-function buildColumns(categories: CatalogCategory[]) {
+function buildColumns(
+  categories: CatalogCategory[],
+  permissions: { canViewCosts: boolean; canManage: boolean },
+) {
+  const { canViewCosts, canManage } = permissions;
   return helper.columns([
     helper.accessor('name', {
       header: 'Producto',
@@ -82,12 +86,18 @@ function buildColumns(categories: CatalogCategory[]) {
         />
       ),
     }),
-    helper.accessor('purchasePriceCents', {
-      header: 'Compra',
-      cell: (info) => (
-        <span className="nums text-[12.5px] text-muted-foreground">{formatARS(info.getValue())}</span>
-      ),
-    }),
+    ...(canViewCosts
+      ? [
+          helper.accessor('purchasePriceCents', {
+            header: 'Compra',
+            cell: (info) => (
+              <span className="nums text-[12.5px] text-muted-foreground">
+                {info.getValue() === null ? '—' : formatARS(info.getValue() as number)}
+              </span>
+            ),
+          }),
+        ]
+      : []),
     helper.accessor('salePriceCents', {
       header: 'Venta',
       cell: (info) => (
@@ -96,15 +106,19 @@ function buildColumns(categories: CatalogCategory[]) {
         </span>
       ),
     }),
-    helper.display({
-      id: 'actions',
-      header: '',
-      cell: (info) => (
-        <div className="flex justify-end">
-          <ProductRowActions categories={categories} product={info.row.original} />
-        </div>
-      ),
-    }),
+    ...(canManage
+      ? [
+          helper.display({
+            id: 'actions',
+            header: '',
+            cell: (info) => (
+              <div className="flex justify-end">
+                <ProductRowActions categories={categories} product={info.row.original} />
+              </div>
+            ),
+          }),
+        ]
+      : []),
   ]);
 }
 
@@ -115,13 +129,20 @@ function searchValue(row: ProductRow) {
 export function ProductsTable({
   data,
   categories,
+  canViewCosts = false,
+  canManage = false,
 }: {
   data: ProductRow[];
   categories: CatalogCategory[];
+  canViewCosts?: boolean;
+  canManage?: boolean;
 }) {
   const [category, setCategory] = useState<string>('all');
 
-  const columns = useMemo(() => buildColumns(categories), [categories]);
+  const columns = useMemo(
+    () => buildColumns(categories, { canViewCosts, canManage }),
+    [categories, canManage, canViewCosts],
+  );
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();

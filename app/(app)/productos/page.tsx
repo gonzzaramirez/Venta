@@ -1,7 +1,6 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { createProduct } from '@/app/actions/catalog-admin';
 import { finishOnboarding } from '@/app/actions/products';
@@ -17,17 +16,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldLabel } from '@/components/ui/field';
 import { withTenant } from '@/db';
 import { categories, products, tenants } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 import { formatARS } from '@/lib/format';
+import { hasPermission } from '@/lib/permissions';
 
 export const instant = false;
 
 export default async function ProductsPage() {
   await connection();
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('catalog:view');
   const tenantId = ctx.tenantId;
+  const canViewCosts = hasPermission(ctx.role, 'catalog:view_costs');
+  const canManageCatalog = hasPermission(ctx.role, 'catalog:manage');
+  const canViewActivity = hasPermission(ctx.role, 'activity:view');
 
   const [tenant] = await withTenant(tenantId, (tx) =>
     tx.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1),
@@ -73,10 +74,12 @@ export default async function ProductsPage() {
   const lowStock = items.filter(
     (item) => Number(item.stockQuantity) <= Number(item.minStockQuantity),
   );
-  const inventoryCents = items.reduce(
-    (sum, item) => sum + Number(item.stockQuantity) * item.purchasePriceCents,
-    0,
-  );
+  const inventoryCents = canViewCosts
+    ? items.reduce(
+        (sum, item) => sum + Number(item.stockQuantity) * item.purchasePriceCents,
+        0,
+      )
+    : null;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -84,6 +87,7 @@ export default async function ProductsPage() {
         title="Productos"
         description="Cargá tu mercadería una vez y vendela desde el POS en dos toques."
         actions={
+          canManageCatalog ? (
           <>
             <CategoriesDialog categories={categorySummaries} />
             {items.length === 0 && tenant?.onboardingStep === 'products' ? (
@@ -144,10 +148,11 @@ export default async function ProductsPage() {
               </Field>
             </CreateDialog>
           </>
+          ) : undefined
         }
       />
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-3">
+      <div className={`mb-5 grid gap-4 ${canViewCosts ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <SlimStat label="Productos activos" value={String(items.length)} />
         <SlimStat
           hint={lowStock.length > 0 ? 'Revisá la lista del catálogo' : 'Todo por encima del mínimo'}
@@ -155,7 +160,13 @@ export default async function ProductsPage() {
           tone={lowStock.length > 0 ? 'warn' : 'ok'}
           value={String(lowStock.length)}
         />
-        <SlimStat hint="A precio de compra" label="Valor de inventario" value={formatARS(inventoryCents)} />
+        {canViewCosts && inventoryCents !== null ? (
+          <SlimStat
+            hint="A precio de compra"
+            label="Valor de inventario"
+            value={formatARS(inventoryCents)}
+          />
+        ) : null}
       </div>
 
       <Card>
@@ -167,6 +178,8 @@ export default async function ProductsPage() {
         </CardHeader>
         <CardContent>
           <ProductsTable
+            canManage={canManageCatalog}
+            canViewCosts={canViewCosts}
             categories={categorySummaries}
             data={items.map((item) => ({
               id: item.id,
@@ -180,7 +193,7 @@ export default async function ProductsPage() {
                 : null,
               stockQuantity: item.stockQuantity,
               minStockQuantity: item.minStockQuantity,
-              purchasePriceCents: item.purchasePriceCents,
+              purchasePriceCents: canViewCosts ? item.purchasePriceCents : null,
               salePriceCents: item.salePriceCents,
               quickSale: item.quickSale,
             }))}
@@ -189,11 +202,17 @@ export default async function ProductsPage() {
       </Card>
 
       <div className="mt-4 flex items-center justify-between text-[12.5px] text-muted-foreground">
-        <span>Los cambios de catálogo quedan registrados en Actividad.</span>
-        <Link className="inline-flex items-center gap-1 font-medium text-forest-ink hover:underline" href="/actividad">
-          Ver actividad
-          <ArrowRight className="size-3" />
-        </Link>
+        <span>
+          {canManageCatalog
+            ? 'Los cambios de catálogo quedan registrados en Actividad.'
+            : 'Catálogo en modo solo lectura.'}
+        </span>
+        {canViewActivity ? (
+          <Link className="inline-flex items-center gap-1 font-medium text-forest-ink hover:underline" href="/actividad">
+            Ver actividad
+            <ArrowRight className="size-3" />
+          </Link>
+        ) : null}
       </div>
     </div>
   );

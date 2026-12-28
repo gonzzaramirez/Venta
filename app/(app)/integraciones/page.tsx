@@ -19,7 +19,7 @@ export const instant = false;
 
 export default async function IntegrationsPage() {
   await connection();
-  const ctx = await requirePageContext('team:manage');
+  const ctx = await requirePageContext('integrations:manage');
   const tenantId = ctx.tenantId;
 
   const [[fiscal], [mp]] = await Promise.all([

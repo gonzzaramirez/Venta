@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleAlert, Info, Sparkles, Wallet } from 'lucide-react';
 import { TrendChart } from '@/components/charts/trend-chart';
@@ -11,9 +10,10 @@ import { MethodChip, StockCell } from '@/components/ui/data';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
 import { salePayments, sales } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 import { formatARS, formatDelta, formatTime } from '@/lib/format';
 import { buildInsights, getSnapshot } from '@/lib/insights';
+import { hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { desc, sql } from 'drizzle-orm';
 
@@ -21,13 +21,13 @@ export const instant = false;
 
 export default async function Home() {
   await connection();
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('sales:view');
   const tenantId = ctx.tenantId;
+  const canViewExpected = hasPermission(ctx.role, 'cash:view_expected');
+  const canViewReports = hasPermission(ctx.role, 'reports:view');
 
   const snapshot = await getSnapshot(tenantId, ctx.timezone);
-  const insights = buildInsights(snapshot);
+  const insights = buildInsights(snapshot, { canViewCashExpected: canViewExpected });
   const delta = formatDelta(snapshot.today.totalCents, snapshot.yesterday.totalCents);
   const periodTotal = snapshot.last14.reduce((sum, day) => sum + day.value, 0);
   const activeDays = snapshot.last14.filter((day) => day.value > 0).length || 1;
@@ -79,10 +79,12 @@ export default async function Home() {
           </>
         }
         actions={
-          <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/reportes">
-            Ver reportes
-            <ArrowRight className="size-3.5" />
-          </Link>
+          canViewReports ? (
+            <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/reportes">
+              Ver reportes
+              <ArrowRight className="size-3.5" />
+            </Link>
+          ) : undefined
         }
         title="Hoy"
       />
@@ -142,10 +144,16 @@ export default async function Home() {
           <div className="border-t border-white/10 pt-6 lg:border-t-0 lg:border-l lg:p-7 lg:pt-7">
             <div className="flex items-center gap-1.5">
               <Wallet className="size-3.5 text-paper/45" />
-              <p className="text-[11.5px] font-medium text-paper/45">Efectivo esperado</p>
+              <p className="text-[11.5px] font-medium text-paper/45">
+                {canViewExpected ? 'Efectivo esperado' : 'Caja'}
+              </p>
             </div>
             <p className="nums mt-1 font-display text-[22px] font-semibold text-paper">
-              {snapshot.session ? formatARS(snapshot.cashExpectedCents) : '—'}
+              {snapshot.session
+                ? canViewExpected
+                  ? formatARS(snapshot.cashExpectedCents)
+                  : 'Abierta'
+                : '—'}
             </p>
             <Link
               className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-lime-voltage hover:underline"

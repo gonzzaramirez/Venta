@@ -257,9 +257,12 @@ export async function closeCashSession(formData: FormData): Promise<ActionResult
     return {
       ok: true,
       title: 'Caja cerrada',
-      description: summary
-        ? `Esperado ${formatARS(summary.expectedCents)} · Diferencia ${formatARS(summary.differenceCents)}`
-        : undefined,
+      description:
+        blindClose
+          ? 'El cierre quedó registrado. La diferencia se revisa del lado de supervisión.'
+          : summary
+            ? `Esperado ${formatARS(summary.expectedCents)} · Diferencia ${formatARS(summary.differenceCents)}`
+            : undefined,
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;

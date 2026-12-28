@@ -87,7 +87,7 @@ export async function inviteEmployee(formData: FormData): Promise<ActionResult> 
 
   return {
     ok: true,
-    title: 'Invitación enviada',
+    title: 'Invitación creada',
     description: `${email} puede entrar con su cuenta de Google.`,
   };
 }

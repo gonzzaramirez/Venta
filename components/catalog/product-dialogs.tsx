@@ -41,7 +41,7 @@ export type ProductDialogRow = {
   categoryId: string | null;
   stockQuantity: string;
   minStockQuantity: string;
-  purchasePriceCents: number;
+  purchasePriceCents: number | null;
   salePriceCents: number;
   quickSale: boolean;
 };
@@ -117,7 +117,7 @@ export function EditProductDialog({
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
-              defaultValue={toPriceInput(product.purchasePriceCents)}
+              defaultValue={toPriceInput(product.purchasePriceCents ?? 0)}
               label="Precio de compra"
               money
               name="purchasePrice"

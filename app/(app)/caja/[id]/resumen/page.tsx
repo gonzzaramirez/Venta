@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -17,6 +18,8 @@ import { formatARS, formatDateTime } from '@/lib/format';
 import { PAYMENT_METHOD_LABELS } from '@/lib/pos';
 
 export const instant = false;
+
+const sessionCloser = alias(users, 'session_closer');
 
 export default async function CashSessionSummaryPage({
   params,
@@ -52,9 +55,12 @@ export default async function CashSessionSummaryPage({
           notes: cashSessions.notes,
           cashierName: users.name,
           cashierEmail: users.email,
+          closedByName: sessionCloser.name,
+          closedByEmail: sessionCloser.email,
         })
         .from(cashSessions)
         .leftJoin(users, eq(cashSessions.userId, users.id))
+        .leftJoin(sessionCloser, eq(cashSessions.closedByUserId, sessionCloser.id))
         .where(and(eq(cashSessions.id, id), eq(cashSessions.tenantId, tenantId)))
         .limit(1),
     ),
@@ -103,8 +109,13 @@ export default async function CashSessionSummaryPage({
             </div>
             <div className="text-right text-xs text-muted-foreground">
               <p className="font-medium text-foreground">
-                Cajero: {session.cashierName ?? session.cashierEmail ?? 'Usuario'}
+                Abrió: {session.cashierName ?? session.cashierEmail ?? 'Usuario'}
               </p>
+              {session.closedAt ? (
+                <p className="font-medium text-foreground">
+                  Cerró: {session.closedByName ?? session.closedByEmail ?? '—'}
+                </p>
+              ) : null}
               <p>Apertura: {formatDateTime(session.openedAt, tz)}</p>
               <p>
                 Cierre:{' '}

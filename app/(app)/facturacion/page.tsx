@@ -42,7 +42,7 @@ export default async function BillingPage({
   const [params, ctx] = await Promise.all([searchParams, requirePageContext('reports:view')]);
   const tenantId = ctx.tenantId;
   const tz = ctx.timezone;
-  const canConfigure = hasPermission(ctx.role, 'team:manage');
+  const canConfigure = hasPermission(ctx.role, 'fiscal:manage');
   const canCancel = hasPermission(ctx.role, 'sales:cancel');
   const range = resolveDateRange(params, tz, 'month');
 

@@ -1,7 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
 import Image from 'next/image';
-import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { BarRows, MethodChip, methodColor } from '@/components/ui/data';
 import { TrendChart } from '@/components/charts/trend-chart';
@@ -12,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { withTenant } from '@/db';
 import { categories, products, saleItems, salePayments, sales, users } from '@/db/schema';
-import { getAuthContext } from '@/lib/auth-context';
+import { requirePageContext } from '@/lib/auth-context';
 import { buildInsights, getSnapshot } from '@/lib/insights';
 import { argentinaDateKey, formatARS, formatDelta, formatNumber, shiftDateKey } from '@/lib/format';
 import { tenantDayStartSql, tenantLocalDateSql, tenantLocalHourSql } from '@/lib/timezone';
@@ -35,9 +34,7 @@ export default async function ReportsPage({
 }) {
   await connection();
   const { rango } = await searchParams;
-  const ctx = await getAuthContext();
-  if (!ctx) redirect('/login');
-  if (!ctx.tenantId) redirect('/onboarding');
+  const ctx = await requirePageContext('reports:view');
   const tenantId = ctx.tenantId;
   const key: RangeKey = rango === '30' || rango === 'all' ? rango : '7';
   const days = RANGES[key].days;

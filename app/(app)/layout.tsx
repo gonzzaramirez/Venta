@@ -9,6 +9,7 @@ import { withTenant } from '@/db';
 import { categories, products, tenants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { getShellStatus } from '@/lib/insights';
+import { hasPermission } from '@/lib/permissions';
 
 export const instant = false;
 
@@ -18,6 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!ctx) redirect('/login');
   if (!ctx.tenantId) redirect('/onboarding');
   const tenantId = ctx.tenantId;
+  const canViewExpected = hasPermission(ctx.role, 'cash:view_expected');
 
   const [tenant] = await withTenant(tenantId, (tx) =>
     tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),
@@ -50,14 +52,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <SaleProvider cashOpen={status.cash.open} products={quickProducts}>
       <SidebarProvider>
         <AppSidebar
-          cash={status.cash}
+          cash={{
+            open: status.cash.open,
+            expectedCents: canViewExpected ? status.cash.expectedCents : null,
+          }}
           lowStockCount={status.lowStockCount}
           role={ctx.role}
           tenantName={tenant?.name ?? 'Mi comercio'}
           userName={ctx.user.name ?? ctx.user.email}
         />
         <SidebarInset className="bg-background">
-          <Topbar cashExpectedCents={status.cash.expectedCents} cashOpen={status.cash.open} />
+          <Topbar
+            cashExpectedCents={canViewExpected ? status.cash.expectedCents : null}
+            cashOpen={status.cash.open}
+            role={ctx.role}
+          />
           <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 md:px-7 md:py-8">
             {children}
           </main>

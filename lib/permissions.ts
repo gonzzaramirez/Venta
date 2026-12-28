@@ -13,7 +13,9 @@ export type Permission =
   | 'suppliers:manage'
   | 'reports:view'
   | 'activity:view'
-  | 'team:manage';
+  | 'team:manage'
+  | 'fiscal:manage'
+  | 'integrations:manage';
 
 const ROLE_PERMISSIONS: Record<MemberRole, ReadonlySet<Permission>> = {
   owner: new Set<Permission>([
@@ -30,6 +32,8 @@ const ROLE_PERMISSIONS: Record<MemberRole, ReadonlySet<Permission>> = {
     'reports:view',
     'activity:view',
     'team:manage',
+    'fiscal:manage',
+    'integrations:manage',
   ]),
   admin: new Set<Permission>([
     'sales:create',
@@ -65,7 +69,7 @@ const ROUTE_PERMISSIONS: Record<string, Permission> = {
   '/compras': 'suppliers:manage',
   '/gastos': 'reports:view',
   '/facturacion': 'reports:view',
-  '/integraciones': 'team:manage',
+  '/integraciones': 'integrations:manage',
   '/reportes': 'reports:view',
   '/actividad': 'activity:view',
   '/empleados': 'team:manage',
