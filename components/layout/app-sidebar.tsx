@@ -235,6 +235,7 @@ export function AppSidebar({
                 <DropdownMenuSeparator />
                 <form action={signOutAction}>
                   <DropdownMenuItem
+                    nativeButton
                     render={
                       <button className="w-full text-left" type="submit">
                         <LogOut className="size-4" />

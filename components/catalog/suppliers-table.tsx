@@ -60,6 +60,7 @@ function SupplierRowActions({ supplier }: { supplier: SupplierRow }) {
           <ActionForm action={deactivateSupplier} className="contents" silent>
             <input name="id" type="hidden" value={supplier.id} />
             <DropdownMenuItem
+              nativeButton
               render={
                 <button className="w-full text-left" type="submit">
                   <Archive className="size-4" />
