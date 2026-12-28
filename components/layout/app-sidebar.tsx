@@ -9,6 +9,7 @@ import {
   FileCheck2,
   History,
   LayoutDashboard,
+  LogOut,
   Package,
   PackagePlus,
   Percent,
@@ -21,6 +22,14 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import { signOutAction } from '@/app/actions/session';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
@@ -204,17 +213,39 @@ export function AppSidebar({
 
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton className="h-10" size="lg">
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-forest-ink">
-                {initials || 'V'}
-              </div>
-              <div className="grid flex-1 text-left leading-tight">
-                <span className="truncate text-[12.5px] font-medium text-foreground">{userName}</span>
-                <span className="truncate text-[10.5px] text-muted-foreground">
-                  {roleLabel[role]}
-                </span>
-              </div>
-            </SidebarMenuButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<SidebarMenuButton className="h-10 data-[state=open]:bg-muted" size="lg" />}
+              >
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-forest-ink">
+                  {initials || 'V'}
+                </div>
+                <div className="grid min-w-0 flex-1 text-left leading-tight">
+                  <span className="truncate text-[12.5px] font-medium text-foreground">{userName}</span>
+                  <span className="truncate text-[10.5px] text-muted-foreground">
+                    {roleLabel[role]}
+                  </span>
+                </div>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56" side="top">
+                <div className="px-2 py-1.5">
+                  <p className="truncate text-[12.5px] font-medium text-foreground">{userName}</p>
+                  <p className="text-[11px] text-muted-foreground">{roleLabel[role]}</p>
+                </div>
+                <DropdownMenuSeparator />
+                <form action={signOutAction}>
+                  <DropdownMenuItem
+                    render={
+                      <button className="w-full text-left" type="submit">
+                        <LogOut className="size-4" />
+                        <span>Cerrar sesión</span>
+                      </button>
+                    }
+                    variant="destructive"
+                  />
+                </form>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
