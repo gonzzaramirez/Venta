@@ -61,3 +61,53 @@ export function tenantLocalHourSql(column: AnyColumn, timezone: string) {
   const tz = timezoneLiteralSql(timezone);
   return sql<number>`extract(hour from (${column} AT TIME ZONE ${tz}))::int`;
 }
+
+/**
+ * Convierte una fecha y hora local (YYYY-MM-DD + hora/minuto) en la zona horaria indicada
+ * a su instante UTC exacto, independientemente de la TZ del servidor o navegador.
+ * Lanza error si el formato de fecha no es válido o el día no existe en el calendario.
+ */
+export function zonedLocalDateTimeToUtc(
+  ymd: string,
+  hour: number,
+  minute: number,
+  timezone: string,
+): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+    throw new Error('La fecha ingresada no tiene un formato válido.');
+  }
+  const [y, m, d] = ymd.split('-').map(Number);
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== m - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    throw new Error('La fecha ingresada no existe en el calendario.');
+  }
+
+  const tz = normalizeTimezone(timezone);
+  const targetMs = Date.UTC(y, m - 1, d, hour, minute, 0, 0);
+  const probe = new Date(targetMs);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(probe);
+  const num = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? '0');
+  const observedAsUtc = Date.UTC(
+    num('year'),
+    num('month') - 1,
+    num('day'),
+    num('hour'),
+    num('minute'),
+    num('second'),
+  );
+  const offsetMs = observedAsUtc - targetMs;
+  return new Date(targetMs - offsetMs);
+}

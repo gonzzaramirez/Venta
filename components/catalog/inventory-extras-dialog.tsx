@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { Archive, CalendarClock, Layers } from 'lucide-react';
 import {
   addProductBatch,
@@ -53,6 +54,8 @@ export function ProductInventoryExtrasDialog({
     presentations: ProductPresentationSummary[];
   };
 }) {
+  const batchKeyInputRef = useRef<HTMLInputElement | null>(null);
+
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-h-[90svh] max-w-2xl overflow-y-auto p-5 sm:max-w-2xl sm:p-6">
@@ -103,9 +106,22 @@ export function ProductInventoryExtrasDialog({
             <ActionForm
               action={addProductBatch}
               className="grid gap-3 rounded-[10px] border border-border bg-paper p-3"
+              onSuccess={() => {
+                if (batchKeyInputRef.current) {
+                  batchKeyInputRef.current.value = crypto.randomUUID();
+                }
+              }}
               success={{ title: 'Lote cargado' }}
             >
               <input name="productId" type="hidden" value={product.id} />
+              <input
+                name="idempotencyKey"
+                ref={(el) => {
+                  batchKeyInputRef.current = el;
+                  if (el && !el.value) el.value = crypto.randomUUID();
+                }}
+                type="hidden"
+              />
               <div className="grid gap-3 sm:grid-cols-2">
                 <TextField label="Código de lote" name="batchCode" placeholder="L-2026-01" required />
                 <TextField label="Vencimiento (opcional)" name="expiresAt" type="date" />

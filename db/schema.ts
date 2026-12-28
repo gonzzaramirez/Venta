@@ -384,13 +384,23 @@ export const purchases = pgTable.withRLS(
       .notNull()
       .references(() => users.id),
     totalCents: integer('total_cents').notNull(),
+    updateCosts: boolean('update_costs').notNull().default(true),
+    clientPurchaseId: uuid('client_purchase_id'),
     purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull().defaultNow(),
     notes: text('notes'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledByUserId: uuid('cancelled_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    cancelReason: text('cancel_reason'),
     ...timestamps,
   },
   (t) => [
     tenantIsolation(t.tenantId),
     uniqueIndex('purchases_tenant_number_idx').on(t.tenantId, t.number),
+    uniqueIndex('purchases_tenant_client_purchase_idx')
+      .on(t.tenantId, t.clientPurchaseId)
+      .where(sql`${t.clientPurchaseId} is not null`),
   ],
 );
 
@@ -406,8 +416,13 @@ export const purchaseItems = pgTable.withRLS(
       .notNull()
       .references(() => products.id),
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+    receivedQuantity: numeric('received_quantity', { precision: 12, scale: 3 })
+      .notNull()
+      .default('0'),
     unitCostCents: integer('unit_cost_cents').notNull(),
     subtotalCents: integer('subtotal_cents').notNull(),
+    batchCode: varchar('batch_code', { length: 64 }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
   },
   (t) => [tenantIsolation(t.tenantId), index('purchase_items_purchase_idx').on(t.purchaseId)],
 );
@@ -460,11 +475,15 @@ export const cashMovements = pgTable.withRLS(
     type: cashMovementTypeEnum('type').notNull(),
     amountCents: integer('amount_cents').notNull(),
     reason: text('reason').notNull(),
+    expenseId: uuid('expense_id').references(() => expenses.id, { onDelete: 'set null' }),
+    purchaseId: uuid('purchase_id').references(() => purchases.id, { onDelete: 'set null' }),
     createdAt: timestamps.createdAt,
   },
   (t) => [
     tenantIsolation(t.tenantId),
     index('cash_movements_session_idx').on(t.cashSessionId, t.createdAt),
+    index('cash_movements_expense_idx').on(t.expenseId),
+    index('cash_movements_purchase_idx').on(t.purchaseId),
   ],
 );
 
@@ -643,6 +662,7 @@ export const priceChangeBatches = pgTable.withRLS(
     source: priceBatchSourceEnum('source').notNull(),
     description: text('description').notNull(),
     itemCount: integer('item_count').notNull().default(0),
+    purchaseId: uuid('purchase_id').references(() => purchases.id, { onDelete: 'set null' }),
     revertedAt: timestamp('reverted_at', { withTimezone: true }),
     revertedByUserId: uuid('reverted_by_user_id').references(() => users.id, {
       onDelete: 'set null',
@@ -674,6 +694,51 @@ export const priceChangeItems = pgTable.withRLS(
   (t) => [
     tenantIsolation(t.tenantId),
     index('price_change_items_batch_idx').on(t.batchId),
+    uniqueIndex('price_change_items_batch_product_idx').on(t.batchId, t.productId),
+  ],
+);
+
+export const priceChangePackItems = pgTable.withRLS(
+  'price_change_pack_items',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => priceChangeBatches.id, { onDelete: 'cascade' }),
+    presentationId: uuid('presentation_id')
+      .notNull()
+      .references(() => productPresentations.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    oldSaleCents: integer('old_sale_cents').notNull(),
+    newSaleCents: integer('new_sale_cents').notNull(),
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    index('price_change_pack_items_batch_idx').on(t.batchId),
+    uniqueIndex('price_change_pack_items_batch_pack_idx').on(t.batchId, t.presentationId),
+  ],
+);
+
+export const processedRequests = pgTable.withRLS(
+  'processed_requests',
+  {
+    id: uuidId(),
+    tenantId: tenantIdColumn(),
+    scope: varchar('scope', { length: 64 }).notNull(),
+    requestId: varchar('request_id', { length: 80 }).notNull(),
+    result: jsonb('result'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    tenantIsolation(t.tenantId),
+    uniqueIndex('processed_requests_tenant_scope_request_idx').on(
+      t.tenantId,
+      t.scope,
+      t.requestId,
+    ),
   ],
 );
 
@@ -685,6 +750,7 @@ export const productBatches = pgTable.withRLS(
     productId: uuid('product_id')
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
+    purchaseId: uuid('purchase_id').references(() => purchases.id, { onDelete: 'set null' }),
     batchCode: varchar('batch_code', { length: 64 }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull().default('0'),
@@ -695,6 +761,7 @@ export const productBatches = pgTable.withRLS(
   (t) => [
     tenantIsolation(t.tenantId),
     index('product_batches_product_expires_idx').on(t.tenantId, t.productId, t.expiresAt),
+    index('product_batches_purchase_idx').on(t.purchaseId),
   ],
 );
 

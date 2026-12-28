@@ -72,6 +72,7 @@ export type PriceBatchRow = {
   source: string;
   description: string;
   itemCount: number;
+  packItemCount?: number;
   createdAt: string;
   revertedAt: string | null;
   actorName: string | null;
@@ -231,6 +232,10 @@ export function PricingCenter({
   const bulkInFlightRef = useRef(false);
   const undoInFlightRef = useRef(false);
   const ruleInFlightRef = useRef(false);
+  // Claves de idempotencia de servidor: se reutilizan en reintentos del mismo envío y
+  // se renuevan sólo cuando la operación terminó con éxito.
+  const bulkIdempotencyKeyRef = useRef<string | null>(null);
+  const ruleIdempotencyKeysRef = useRef(new Map<string, string>());
 
   // Rule form state
   const [ruleScopeType, setRuleScopeType] = useState<PricingScopeType>('category');
@@ -297,6 +302,8 @@ export function PricingCenter({
     fd.set('percent', percentInput);
     fd.set('keepMargin', String(keepMargin));
     fd.set('roundingMode', roundingMode);
+    if (!bulkIdempotencyKeyRef.current) bulkIdempotencyKeyRef.current = crypto.randomUUID();
+    fd.set('idempotencyKey', bulkIdempotencyKeyRef.current);
 
     startBulkTransition(async () => {
       try {
@@ -305,7 +312,11 @@ export function PricingCenter({
           setBulkError(res.error ?? 'No se pudo aplicar el cambio.');
           return;
         }
-        gooeyToast.success(`Precios actualizados (${res.changedCount} productos)`, {
+        bulkIdempotencyKeyRef.current = null;
+        const packNote = res.packCount
+          ? ` y ${res.packCount} ${res.packCount === 1 ? 'pack' : 'packs'}`
+          : '';
+        gooeyToast.success(`Precios actualizados (${res.changedCount} productos${packNote})`, {
           description: 'Podés deshacer esta tanda desde la pestaña Historial.',
           duration: 4500,
           showProgress: false,
@@ -332,7 +343,13 @@ export function PricingCenter({
           gooeyToast.error(res.error ?? 'No se pudo deshacer la tanda');
           return;
         }
-        gooeyToast.success(`Tanda deshecha (${res.revertedCount} productos restaurados)`, {
+        const restoredParts = [`${res.revertedCount ?? 0} productos`];
+        if (res.packRevertedCount) restoredParts.push(`${res.packRevertedCount} packs`);
+        gooeyToast.success(`Tanda deshecha (${restoredParts.join(' y ')} restaurados)`, {
+          description:
+            res.skippedCount && res.skippedCount > 0
+              ? `${res.skippedCount} se omitieron para no pisar cambios posteriores.`
+              : undefined,
           duration: 4000,
           showProgress: false,
           showTimestamp: false,
@@ -352,6 +369,12 @@ export function PricingCenter({
     const fd = new FormData();
     fd.set('ruleId', rule.id);
     fd.set('label', rule.scopeLabel);
+    let key = ruleIdempotencyKeysRef.current.get(rule.id);
+    if (!key) {
+      key = crypto.randomUUID();
+      ruleIdempotencyKeysRef.current.set(rule.id, key);
+    }
+    fd.set('idempotencyKey', key);
     startRuleTransition(async () => {
       try {
         const res = await applyPricingRuleAction(fd);
@@ -359,7 +382,11 @@ export function PricingCenter({
           gooeyToast.error(res.error ?? 'No se pudo aplicar la regla');
           return;
         }
-        gooeyToast.success(`Regla aplicada (${res.changedCount} productos actualizados)`, {
+        ruleIdempotencyKeysRef.current.delete(rule.id);
+        const packNote = res.packCount ? ` y ${res.packCount} packs` : '';
+        gooeyToast.success(
+          `Regla aplicada (${res.changedCount} productos${packNote} actualizados)`,
+          {
           duration: 4000,
           showProgress: false,
           showTimestamp: false,
@@ -978,6 +1005,11 @@ export function PricingCenter({
                       </TableCell>
                       <TableCell className="text-right font-mono tabular-nums">
                         {batch.itemCount}
+                        {batch.packItemCount ? (
+                          <span className="block text-[11px] text-muted-foreground">
+                            + {batch.packItemCount} packs
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell>
                         <Badge variant={batch.revertedAt ? 'outline' : 'secondary'}>

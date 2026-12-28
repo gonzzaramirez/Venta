@@ -1,24 +1,20 @@
 'use server';
 
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { withTenant } from '@/db';
-import {
-  auditLog,
-  priceChangeBatches,
-  priceChangeItems,
-  pricingRules,
-  productSuppliers,
-  products,
-} from '@/db/schema';
+import { pricingRules } from '@/db/schema';
 import { requireActionContext } from '@/lib/auth-context';
+import { userFacingErrorMessage } from '@/lib/error-message';
 import { parseMoneyCents } from '@/lib/money-validation';
 import {
-  computeSaleFromMargin,
-  previewBulkPriceChange,
-  type PricingScopeType,
-  type RoundingMode,
-} from '@/lib/pricing';
+  applyBulkPriceChangeRecord,
+  applyPricingRuleRecord,
+  undoPriceBatchRecord,
+  updateProductPriceInlineRecord,
+} from '@/lib/pricing-ops';
+import type { PricingScopeType, RoundingMode } from '@/lib/pricing';
+import { isRedirectError } from '@/lib/router-errors';
 
 const ROUNDING_MODES: ReadonlySet<RoundingMode> = new Set([
   'none',
@@ -44,95 +40,36 @@ function revalidatePriceSurfaces() {
   revalidatePath('/ventas');
   revalidatePath('/ventas/kiosco');
   revalidatePath('/actividad');
+  revalidatePath('/', 'layout');
 }
 
 export async function updateProductPriceInline(formData: FormData): Promise<{
   ok: boolean;
   error?: string;
 }> {
-  const ctx = await requireActionContext('catalog:manage');
-  const productId = String(formData.get('productId') ?? '').trim();
-  if (!productId) return { ok: false, error: 'Producto inválido.' };
-
-  let purchasePriceCents = 0;
-  let salePriceCents = 0;
   try {
-    purchasePriceCents = toCents(formData.get('purchasePrice'), 'Costo');
-    salePriceCents = toCents(formData.get('salePrice'), 'Precio de venta');
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Valores inválidos.' };
-  }
+    const ctx = await requireActionContext('catalog:manage');
+    const productId = String(formData.get('productId') ?? '').trim();
+    if (!productId) return { ok: false, error: 'Producto inválido.' };
 
-  try {
-    await withTenant(ctx.tenantId, async (tx) => {
-      const [current] = await tx
-        .select()
-        .from(products)
-        .where(
-          and(
-            eq(products.id, productId),
-            eq(products.tenantId, ctx.tenantId),
-            eq(products.active, true),
-            isNull(products.deletedAt),
-          ),
-        )
-        .limit(1);
-      if (!current) throw new Error('Producto no encontrado');
+    const purchasePriceCents = toCents(formData.get('purchasePrice'), 'Costo');
+    const salePriceCents = toCents(formData.get('salePrice'), 'Precio de venta');
 
-      if (
-        current.purchasePriceCents === purchasePriceCents &&
-        current.salePriceCents === salePriceCents
-      ) {
-        return;
-      }
-
-      const now = new Date();
-      await tx
-        .update(products)
-        .set({ purchasePriceCents, salePriceCents, updatedAt: now })
-        .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)));
-
-      const [batch] = await tx
-        .insert(priceChangeBatches)
-        .values({
-          tenantId: ctx.tenantId,
-          userId: ctx.user.id,
-          source: 'manual',
-          description: `Precio de ${current.name}`,
-          itemCount: 1,
-        })
-        .returning({ id: priceChangeBatches.id });
-
-      await tx.insert(priceChangeItems).values({
-        tenantId: ctx.tenantId,
-        batchId: batch.id,
-        productId: current.id,
-        oldPurchaseCents: current.purchasePriceCents,
-        newPurchaseCents: purchasePriceCents,
-        oldSaleCents: current.salePriceCents,
-        newSaleCents: salePriceCents,
-      });
-
-      await tx.insert(auditLog).values({
-        tenantId: ctx.tenantId,
-        userId: ctx.user.id,
-        action: 'product.updated',
-        entity: 'product',
-        entityId: current.id,
-        metadata: {
-          name: current.name,
-          changed: ['Centro de precios'],
-          batchId: batch.id,
-        },
-      });
+    await updateProductPriceInlineRecord({
+      tenantId: ctx.tenantId,
+      userId: ctx.user.id,
+      productId,
+      purchasePriceCents,
+      salePriceCents,
     });
 
     revalidatePriceSurfaces();
     return { ok: true };
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'No se pudo actualizar el precio.',
+      error: userFacingErrorMessage(error, 'No se pudo actualizar el precio.'),
     };
   }
 }
@@ -140,135 +77,50 @@ export async function updateProductPriceInline(formData: FormData): Promise<{
 export async function applyBulkPriceChange(formData: FormData): Promise<{
   ok: boolean;
   changedCount?: number;
+  packCount?: number;
   error?: string;
 }> {
-  const ctx = await requireActionContext('catalog:manage');
-  const scopeType = String(formData.get('scopeType') ?? 'all') as PricingScopeType;
-  const scopeId = String(formData.get('scopeId') ?? '').trim() || null;
-  const target = String(formData.get('target') ?? 'cost') === 'sale' ? 'sale' : 'cost';
-  const direction = String(formData.get('direction') ?? 'up') === 'down' ? -1 : 1;
-  const rawPercent = Number(String(formData.get('percent') ?? '0').replace(',', '.').trim());
-  const keepMargin = formData.get('keepMargin') === 'true' || formData.get('keepMargin') === 'on';
-  const roundingMode = readRounding(formData.get('roundingMode'));
-  const scopeLabel = String(formData.get('scopeLabel') ?? 'Todo el catálogo').trim();
-
-  if (!Number.isFinite(rawPercent) || rawPercent <= 0 || rawPercent > 500) {
-    return { ok: false, error: 'Ingresá un porcentaje válido (entre 0,1% y 500%).' };
-  }
-  const percent = direction * rawPercent;
-
   try {
-    const changedCount = await withTenant(ctx.tenantId, async (tx) => {
-      let targetProductIds: string[] | null = null;
-      if (scopeType === 'supplier' && scopeId) {
-        const linked = await tx
-          .select({ productId: productSuppliers.productId })
-          .from(productSuppliers)
-          .where(
-            and(
-              eq(productSuppliers.tenantId, ctx.tenantId),
-              eq(productSuppliers.supplierId, scopeId),
-            ),
-          );
-        targetProductIds = linked.map((r) => r.productId);
-        if (targetProductIds.length === 0) {
-          throw new Error('Ese proveedor todavía no tiene productos vinculados.');
-        }
-      }
+    const ctx = await requireActionContext('catalog:manage');
+    const rawScope = String(formData.get('scopeType') ?? 'all');
+    const scopeType: PricingScopeType =
+      rawScope === 'category' || rawScope === 'supplier' ? rawScope : 'all';
+    const scopeId = String(formData.get('scopeId') ?? '').trim() || null;
+    if (scopeType !== 'all' && !scopeId) {
+      return { ok: false, error: 'Elegí una categoría o proveedor para el ajuste.' };
+    }
+    const target = String(formData.get('target') ?? 'cost') === 'sale' ? 'sale' : 'cost';
+    const direction = String(formData.get('direction') ?? 'up') === 'down' ? -1 : 1;
+    const rawPercent = Number(String(formData.get('percent') ?? '0').replace(',', '.').trim());
+    const keepMargin =
+      formData.get('keepMargin') === 'true' || formData.get('keepMargin') === 'on';
+    const roundingMode = readRounding(formData.get('roundingMode'));
+    const scopeLabel = String(formData.get('scopeLabel') ?? 'Todo el catálogo').trim().slice(0, 120);
 
-      const conditions = [
-        eq(products.tenantId, ctx.tenantId),
-        eq(products.active, true),
-        isNull(products.deletedAt),
-      ];
-      if (scopeType === 'category' && scopeId) {
-        conditions.push(eq(products.categoryId, scopeId));
-      }
-      if (targetProductIds) {
-        conditions.push(inArray(products.id, targetProductIds));
-      }
+    if (!Number.isFinite(rawPercent) || rawPercent <= 0 || rawPercent > 500) {
+      return { ok: false, error: 'Ingresá un porcentaje válido (entre 0,1% y 500%).' };
+    }
 
-      const matched = await tx
-        .select({
-          id: products.id,
-          name: products.name,
-          categoryId: products.categoryId,
-          purchasePriceCents: products.purchasePriceCents,
-          salePriceCents: products.salePriceCents,
-        })
-        .from(products)
-        .where(and(...conditions));
-
-      const preview = previewBulkPriceChange(matched, {
-        target,
-        percent,
-        keepMargin,
-        roundingMode,
-      });
-
-      const changedRows = preview.rows.filter((row) => row.changed);
-      if (changedRows.length === 0) {
-        throw new Error('Ningún producto cambia con los parámetros elegidos.');
-      }
-
-      const sign = percent > 0 ? '+' : '';
-      const source = scopeType === 'supplier' ? 'supplier' : 'bulk';
-      const targetText = target === 'cost' ? 'costo' : 'precio';
-      const description = `${scopeLabel}: ${targetText} ${sign}${percent}%`;
-
-      const [batch] = await tx
-        .insert(priceChangeBatches)
-        .values({
-          tenantId: ctx.tenantId,
-          userId: ctx.user.id,
-          source,
-          description,
-          itemCount: changedRows.length,
-        })
-        .returning({ id: priceChangeBatches.id });
-
-      const now = new Date();
-      for (const row of changedRows) {
-        await tx
-          .update(products)
-          .set({
-            purchasePriceCents: row.newPurchaseCents,
-            salePriceCents: row.newSaleCents,
-            updatedAt: now,
-          })
-          .where(and(eq(products.id, row.id), eq(products.tenantId, ctx.tenantId)));
-      }
-
-      await tx.insert(priceChangeItems).values(
-        changedRows.map((row) => ({
-          tenantId: ctx.tenantId,
-          batchId: batch.id,
-          productId: row.id,
-          oldPurchaseCents: row.oldPurchaseCents,
-          newPurchaseCents: row.newPurchaseCents,
-          oldSaleCents: row.oldSaleCents,
-          newSaleCents: row.newSaleCents,
-        })),
-      );
-
-      await tx.insert(auditLog).values({
-        tenantId: ctx.tenantId,
-        userId: ctx.user.id,
-        action: 'prices.bulk_applied',
-        entity: 'price_batch',
-        entityId: batch.id,
-        metadata: { description, itemCount: changedRows.length, roundingMode },
-      });
-
-      return changedRows.length;
+    const result = await applyBulkPriceChangeRecord({
+      tenantId: ctx.tenantId,
+      userId: ctx.user.id,
+      scopeType,
+      scopeId,
+      target,
+      percent: direction * rawPercent,
+      keepMargin,
+      roundingMode,
+      scopeLabel,
+      idempotencyKey: String(formData.get('idempotencyKey') ?? ''),
     });
 
     revalidatePriceSurfaces();
-    return { ok: true, changedCount };
+    return { ok: true, ...result };
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'No se pudo aplicar el ajuste masivo.',
+      error: userFacingErrorMessage(error, 'No se pudo aplicar el ajuste masivo.'),
     };
   }
 }
@@ -276,79 +128,28 @@ export async function applyBulkPriceChange(formData: FormData): Promise<{
 export async function undoPriceBatch(formData: FormData): Promise<{
   ok: boolean;
   revertedCount?: number;
+  packRevertedCount?: number;
+  skippedCount?: number;
   error?: string;
 }> {
-  const ctx = await requireActionContext('catalog:manage');
-  const batchId = String(formData.get('batchId') ?? '').trim();
-  if (!batchId) return { ok: false, error: 'Tanda inválida.' };
-
   try {
-    const revertedCount = await withTenant(ctx.tenantId, async (tx) => {
-      const [batch] = await tx
-        .select()
-        .from(priceChangeBatches)
-        .where(
-          and(
-            eq(priceChangeBatches.id, batchId),
-            eq(priceChangeBatches.tenantId, ctx.tenantId),
-          ),
-        )
-        .for('update')
-        .limit(1);
+    const ctx = await requireActionContext('catalog:manage');
+    const batchId = String(formData.get('batchId') ?? '').trim();
+    if (!batchId) return { ok: false, error: 'Tanda inválida.' };
 
-      if (!batch) throw new Error('Tanda de precios no encontrada');
-      if (batch.revertedAt) throw new Error('Esta tanda ya fue deshecha');
-
-      const items = await tx
-        .select()
-        .from(priceChangeItems)
-        .where(
-          and(
-            eq(priceChangeItems.batchId, batch.id),
-            eq(priceChangeItems.tenantId, ctx.tenantId),
-          ),
-        );
-
-      const now = new Date();
-      for (const item of items) {
-        await tx
-          .update(products)
-          .set({
-            purchasePriceCents: item.oldPurchaseCents,
-            salePriceCents: item.oldSaleCents,
-            updatedAt: now,
-          })
-          .where(and(eq(products.id, item.productId), eq(products.tenantId, ctx.tenantId)));
-      }
-
-      await tx
-        .update(priceChangeBatches)
-        .set({ revertedAt: now, revertedByUserId: ctx.user.id })
-        .where(
-          and(
-            eq(priceChangeBatches.id, batch.id),
-            eq(priceChangeBatches.tenantId, ctx.tenantId),
-          ),
-        );
-
-      await tx.insert(auditLog).values({
-        tenantId: ctx.tenantId,
-        userId: ctx.user.id,
-        action: 'prices.batch_reverted',
-        entity: 'price_batch',
-        entityId: batch.id,
-        metadata: { description: batch.description, itemCount: items.length },
-      });
-
-      return items.length;
+    const result = await undoPriceBatchRecord({
+      tenantId: ctx.tenantId,
+      userId: ctx.user.id,
+      batchId,
     });
 
     revalidatePriceSurfaces();
-    return { ok: true, revertedCount };
+    return { ok: true, ...result };
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'No se pudo deshacer la tanda.',
+      error: userFacingErrorMessage(error, 'No se pudo deshacer la tanda.'),
     };
   }
 }
@@ -420,120 +221,30 @@ export async function deletePricingRule(formData: FormData) {
 export async function applyPricingRuleAction(formData: FormData): Promise<{
   ok: boolean;
   changedCount?: number;
+  packCount?: number;
   error?: string;
 }> {
-  const ctx = await requireActionContext('catalog:manage');
-  const ruleId = String(formData.get('ruleId') ?? '').trim();
-  const label = String(formData.get('label') ?? 'Regla de ganancia').trim();
-  if (!ruleId) return { ok: false, error: 'Regla inválida.' };
-
   try {
-    const changedCount = await withTenant(ctx.tenantId, async (tx) => {
-      const [rule] = await tx
-        .select()
-        .from(pricingRules)
-        .where(and(eq(pricingRules.id, ruleId), eq(pricingRules.tenantId, ctx.tenantId)))
-        .limit(1);
-      if (!rule) throw new Error('Regla no encontrada');
+    const ctx = await requireActionContext('catalog:manage');
+    const ruleId = String(formData.get('ruleId') ?? '').trim();
+    const label = String(formData.get('label') ?? 'Regla de ganancia').trim();
+    if (!ruleId) return { ok: false, error: 'Regla inválida.' };
 
-      let supplierProductIds: string[] | null = null;
-      if (rule.scopeType === 'supplier' && rule.scopeId) {
-        const linked = await tx
-          .select({ productId: productSuppliers.productId })
-          .from(productSuppliers)
-          .where(
-            and(
-              eq(productSuppliers.tenantId, ctx.tenantId),
-              eq(productSuppliers.supplierId, rule.scopeId),
-            ),
-          );
-        supplierProductIds = linked.map((r) => r.productId);
-        if (supplierProductIds.length === 0) {
-          throw new Error('Ese proveedor no tiene productos vinculados.');
-        }
-      }
-
-      const conditions = [
-        eq(products.tenantId, ctx.tenantId),
-        eq(products.active, true),
-        isNull(products.deletedAt),
-      ];
-      if (rule.scopeType === 'category' && rule.scopeId) {
-        conditions.push(eq(products.categoryId, rule.scopeId));
-      }
-      if (supplierProductIds) {
-        conditions.push(inArray(products.id, supplierProductIds));
-      }
-
-      const matched = await tx.select().from(products).where(and(...conditions));
-      const markup = Number(rule.markupPercent);
-      const changes: Array<{
-        productId: string;
-        oldPurchaseCents: number;
-        newPurchaseCents: number;
-        oldSaleCents: number;
-        newSaleCents: number;
-      }> = [];
-
-      for (const product of matched) {
-        if (product.purchasePriceCents <= 0) continue;
-        const newSaleCents = computeSaleFromMargin(
-          product.purchasePriceCents,
-          markup,
-          rule.roundingMode as RoundingMode,
-        );
-        if (newSaleCents !== product.salePriceCents) {
-          changes.push({
-            productId: product.id,
-            oldPurchaseCents: product.purchasePriceCents,
-            newPurchaseCents: product.purchasePriceCents,
-            oldSaleCents: product.salePriceCents,
-            newSaleCents,
-          });
-        }
-      }
-
-      if (changes.length === 0) {
-        throw new Error('Todos los productos con costo ya coinciden con esa ganancia.');
-      }
-
-      const description = `Regla ${label} (${markup}% sobre costo)`;
-      const [batch] = await tx
-        .insert(priceChangeBatches)
-        .values({
-          tenantId: ctx.tenantId,
-          userId: ctx.user.id,
-          source: 'rule',
-          description,
-          itemCount: changes.length,
-        })
-        .returning({ id: priceChangeBatches.id });
-
-      const now = new Date();
-      for (const ch of changes) {
-        await tx
-          .update(products)
-          .set({ salePriceCents: ch.newSaleCents, updatedAt: now })
-          .where(and(eq(products.id, ch.productId), eq(products.tenantId, ctx.tenantId)));
-      }
-
-      await tx.insert(priceChangeItems).values(
-        changes.map((ch) => ({
-          tenantId: ctx.tenantId,
-          batchId: batch.id,
-          ...ch,
-        })),
-      );
-
-      return changes.length;
+    const result = await applyPricingRuleRecord({
+      tenantId: ctx.tenantId,
+      userId: ctx.user.id,
+      ruleId,
+      label,
+      idempotencyKey: String(formData.get('idempotencyKey') ?? ''),
     });
 
     revalidatePriceSurfaces();
-    return { ok: true, changedCount };
+    return { ok: true, ...result };
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'No se pudo aplicar la regla.',
+      error: userFacingErrorMessage(error, 'No se pudo aplicar la regla.'),
     };
   }
 }

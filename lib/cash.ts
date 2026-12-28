@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, withTenant } from '@/db';
 import { cashMovements, cashSessions, salePayments, sales, users } from '@/db/schema';
 
@@ -193,4 +193,93 @@ export async function computeCloseSummaryInTx(
   const byMethod = await querySessionByMethod(tx, tenantId, session.id);
   const movements = await querySessionMovements(tx, tenantId, session.id);
   return summarizeCashSession(session.openingAmountCents, byMethod, closingAmountCents, movements);
+}
+
+/**
+ * Devuelve la sesión abierta bloqueando su fila (FOR UPDATE).
+ * El caller debe tener tomado `pg_advisory_xact_lock(hashtext(tenantId))` para serializar
+ * contra aperturas/cierres concurrentes (mismo lock que registerSale y closeCashSession).
+ */
+export async function lockOpenCashSessionInTx(tx: Tx, tenantId: string) {
+  const [session] = await tx
+    .select({
+      id: cashSessions.id,
+      openedAt: cashSessions.openedAt,
+      openingAmountCents: cashSessions.openingAmountCents,
+      closedAt: cashSessions.closedAt,
+    })
+    .from(cashSessions)
+    .where(and(eq(cashSessions.tenantId, tenantId), isNull(cashSessions.closedAt)))
+    .orderBy(desc(cashSessions.openedAt))
+    .for('update')
+    .limit(1);
+  return session ?? null;
+}
+
+/**
+ * Elimina movimientos de caja puntuales (reversa por baja de gasto o anulación de compra).
+ * Si algún movimiento pertenecía a un turno ya cerrado, recalcula y actualiza el
+ * `expectedCashCents`/`differenceCents` guardados para que el resumen histórico siga
+ * coincidiendo exactamente con sus movimientos restantes.
+ */
+export async function revertCashMovementsByIdsInTx(
+  tx: Tx,
+  tenantId: string,
+  movementIds: string[],
+): Promise<{ revertedOutCents: number; removedCount: number }> {
+  if (movementIds.length === 0) return { revertedOutCents: 0, removedCount: 0 };
+
+  const movements = await tx
+    .select({
+      id: cashMovements.id,
+      cashSessionId: cashMovements.cashSessionId,
+      type: cashMovements.type,
+      amountCents: cashMovements.amountCents,
+    })
+    .from(cashMovements)
+    .where(and(eq(cashMovements.tenantId, tenantId), inArray(cashMovements.id, movementIds)))
+    .for('update');
+
+  if (movements.length === 0) return { revertedOutCents: 0, removedCount: 0 };
+
+  const ids = movements.map((m) => m.id);
+  await tx
+    .delete(cashMovements)
+    .where(and(eq(cashMovements.tenantId, tenantId), inArray(cashMovements.id, ids)));
+
+  const sessionIds = [...new Set(movements.map((m) => m.cashSessionId))];
+  const closedSessions = await tx
+    .select({
+      id: cashSessions.id,
+      openingAmountCents: cashSessions.openingAmountCents,
+      closingAmountCents: cashSessions.closingAmountCents,
+      closedAt: cashSessions.closedAt,
+    })
+    .from(cashSessions)
+    .where(and(eq(cashSessions.tenantId, tenantId), inArray(cashSessions.id, sessionIds)))
+    .for('update');
+
+  for (const closed of closedSessions) {
+    if (!closed.closedAt || closed.closingAmountCents === null) continue;
+    const summary = await computeCloseSummaryInTx(
+      tx,
+      tenantId,
+      closed,
+      closed.closingAmountCents,
+    );
+    await tx
+      .update(cashSessions)
+      .set({
+        expectedCashCents: summary.expectedCashCents,
+        differenceCents: summary.differenceCents,
+      })
+      .where(and(eq(cashSessions.id, closed.id), eq(cashSessions.tenantId, tenantId)));
+  }
+
+  return {
+    revertedOutCents: movements
+      .filter((m) => m.type === 'out')
+      .reduce((sum, m) => sum + m.amountCents, 0),
+    removedCount: movements.length,
+  };
 }

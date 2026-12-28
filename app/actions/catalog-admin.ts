@@ -6,8 +6,11 @@ import { redirect } from 'next/navigation';
 import { withTenant } from '@/db';
 import { auditLog, categories, products, stockMovements } from '@/db/schema';
 import { requireActionContext } from '@/lib/auth-context';
+import { userFacingErrorMessage } from '@/lib/error-message';
+import { withIdempotency } from '@/lib/idempotency';
 import { parseMoneyCents } from '@/lib/money-validation';
 import { sanitizeProductImageUrl } from '@/lib/product-image';
+import { isRedirectError } from '@/lib/router-errors';
 import type { ActionResult } from '@/lib/action-result';
 
 const PRODUCT_UNITS = ['unit', 'kg', 'gram', 'liter'] as const;
@@ -352,48 +355,76 @@ export async function adjustStock(formData: FormData): Promise<ActionResult> {
   });
   const reason = readReason(formData);
 
-  await withTenant(tenantId, async (tx) => {
-    const [current] = await tx
-      .select()
-      .from(products)
-      .where(and(eq(products.id, id), eq(products.tenantId, tenantId)))
-      .limit(1);
-    if (!current) throw new Error('Producto no encontrado');
+  try {
+    const { duplicate } = await withTenant(tenantId, async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${tenantId}))`);
+      return withIdempotency(
+        tx,
+        tenantId,
+        'stock:adjust',
+        formData.get('idempotencyKey'),
+        async () => {
+          const [current] = await tx
+            .select()
+            .from(products)
+            .where(and(eq(products.id, id), eq(products.tenantId, tenantId)))
+            .for('update')
+            .limit(1);
+          if (!current) throw new Error('Producto no encontrado');
 
-    const currentStock = Number(current.stockQuantity);
-    const target = mode === 'absolute' ? quantity : currentStock + quantity;
-    if (target < 0) throw new Error('El stock no puede quedar negativo');
-    const balance = Math.round(target * 1000) / 1000;
-    const delta = Math.round((balance - currentStock) * 1000) / 1000;
-    if (delta === 0) throw new Error('El ajuste no cambia el stock');
+          const currentStock = Number(current.stockQuantity);
+          const target = mode === 'absolute' ? quantity : currentStock + quantity;
+          if (target < 0) throw new Error('El stock no puede quedar negativo');
+          const balance = Math.round(target * 1000) / 1000;
+          const delta = Math.round((balance - currentStock) * 1000) / 1000;
+          if (delta === 0) throw new Error('El ajuste no cambia el stock');
 
-    await tx
-      .update(products)
-      .set({ stockQuantity: String(balance), updatedAt: new Date() })
-      .where(and(eq(products.id, id), eq(products.tenantId, tenantId)));
+          await tx
+            .update(products)
+            .set({ stockQuantity: String(balance), updatedAt: new Date() })
+            .where(and(eq(products.id, id), eq(products.tenantId, tenantId)));
 
-    await tx.insert(stockMovements).values({
-      tenantId,
-      productId: id,
-      type: 'adjustment',
-      quantityDelta: String(delta),
-      balanceAfter: String(balance),
-      userId,
-      reason,
+          await tx.insert(stockMovements).values({
+            tenantId,
+            productId: id,
+            type: 'adjustment',
+            quantityDelta: String(delta),
+            balanceAfter: String(balance),
+            userId,
+            reason,
+          });
+
+          await tx.insert(auditLog).values({
+            tenantId,
+            userId,
+            action: 'product.stock_adjusted',
+            entity: 'product',
+            entityId: id,
+            metadata: { name: current.name, delta, balance, reason },
+          });
+
+          return { ok: true as const, delta };
+        },
+      );
     });
 
-    await tx.insert(auditLog).values({
-      tenantId,
-      userId,
-      action: 'product.stock_adjusted',
-      entity: 'product',
-      entityId: id,
-      metadata: { name: current.name, delta, balance, reason },
-    });
-  });
-
-  revalidatePath('/productos');
-  return { ok: true, title: 'Stock ajustado', description: 'El movimiento quedó registrado.' };
+    revalidatePath('/productos');
+    revalidatePath('/ventas');
+    return duplicate
+      ? {
+          ok: true,
+          title: 'Ajuste ya registrado',
+          description: 'Este ajuste ya se había aplicado; no se duplicó el stock.',
+        }
+      : { ok: true, title: 'Stock ajustado', description: 'El movimiento quedó registrado.' };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      ok: false,
+      title: 'No se pudo ajustar el stock',
+      description: userFacingErrorMessage(error, 'Revisá la cantidad y el motivo.'),
+    };
+  }
 }
 
 export async function deactivateProduct(formData: FormData): Promise<ActionResult> {

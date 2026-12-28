@@ -66,6 +66,7 @@ export function QuickStockDialog({ products }: { products: QuickStockProduct[] }
   const [isPending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
   const inFlightRef = useRef(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   const byBarcode = useMemo(() => {
     const map = new Map<string, QuickStockProduct>();
@@ -146,9 +147,11 @@ export function QuickStockDialog({ products }: { products: QuickStockProduct[] }
     inFlightRef.current = true;
     setError(null);
 
+    if (!idempotencyKeyRef.current) idempotencyKeyRef.current = crypto.randomUUID();
     const payload = {
       mode,
       reason: reason.trim() || (mode === 'delta' ? 'Ingreso rápido de stock' : 'Conteo rápido de stock'),
+      idempotencyKey: idempotencyKeyRef.current,
       items: lines.map((line) => ({
         productId: line.productId,
         quantity: parseQty(line.quantity),
@@ -162,6 +165,7 @@ export function QuickStockDialog({ products }: { products: QuickStockProduct[] }
           setError(res.error);
           return;
         }
+        idempotencyKeyRef.current = null;
         setOpen(false);
         setLines([]);
         setSearch('');

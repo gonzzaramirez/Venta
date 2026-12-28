@@ -161,6 +161,62 @@ export function previewBulkPriceChange(
   return { rows, changedCount, upCount, downCount };
 }
 
+export type PricedPackInput = {
+  id: string;
+  productId: string;
+  unitsPerPack: number;
+  salePriceCents: number;
+};
+
+export type PackPriceChange = {
+  presentationId: string;
+  productId: string;
+  oldSaleCents: number;
+  newSaleCents: number;
+};
+
+/**
+ * Escala el precio de packs activos cuando cambia el precio de venta de sus productos.
+ * Si el ajuste es sólo de costo absorbido (keepMargin=false), los precios no se tocan.
+ */
+export function previewPackBulkPriceChange(
+  packs: PricedPackInput[],
+  config: Pick<BulkPriceConfig, 'target' | 'percent' | 'keepMargin' | 'roundingMode'>,
+): PackPriceChange[] {
+  const factor = 1 + config.percent / 100;
+  if (!Number.isFinite(factor) || factor <= 0) {
+    throw new Error('Porcentaje inválido');
+  }
+  if (config.target !== 'sale' && !config.keepMargin) return [];
+
+  const changes: PackPriceChange[] = [];
+  for (const pack of packs) {
+    const next = applyRounding(Math.round(pack.salePriceCents * factor), config.roundingMode);
+    if (next !== pack.salePriceCents) {
+      changes.push({
+        presentationId: pack.id,
+        productId: pack.productId,
+        oldSaleCents: pack.salePriceCents,
+        newSaleCents: next,
+      });
+    }
+  }
+  return changes;
+}
+
+/**
+ * Precio de venta de un pack según regla de ganancia sobre el costo de sus unidades base.
+ */
+export function computePackSaleFromMargin(
+  basePurchasePriceCents: number,
+  unitsPerPack: number,
+  markupPercent: number,
+  roundingMode: RoundingMode = 'unit',
+): number {
+  const baseCost = Math.max(0, Math.round(basePurchasePriceCents * unitsPerPack));
+  return computeSaleFromMargin(baseCost, markupPercent, roundingMode);
+}
+
 export type PricingRuleItem = {
   id: string;
   scopeType: PricingScopeType;

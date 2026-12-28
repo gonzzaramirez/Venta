@@ -1,0 +1,1593 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bcfd8419-4d39-42fe-ae3b-dc09abe7f49f",
+  "prevIds": [
+    "3b4bb0ea-215c-4afb-b310-a215ac681498"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_change_pack_items"
+      ],
+      "writes": [
+        "s|tbl|public.price_change_pack_items",
+        "n|tbl|public.price_change_pack_items",
+        "e|tbl|public.price_change_pack_items",
+        "n|rel|public.price_change_pack_items",
+        "n|type|public.price_change_pack_items",
+        "n|rel|public.price_change_pack_items_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "processed_requests"
+      ],
+      "writes": [
+        "s|tbl|public.processed_requests",
+        "n|tbl|public.processed_requests",
+        "e|tbl|public.processed_requests",
+        "n|rel|public.processed_requests",
+        "n|type|public.processed_requests",
+        "n|rel|public.processed_requests_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "cash_movements",
+        "expense_id"
+      ],
+      "writes": [
+        "s|col|public.cash_movements.expense_id",
+        "n|col|public.cash_movements.expense_id",
+        "e|col|public.cash_movements.expense_id"
+      ],
+      "reads": [
+        "n|tbl|public.cash_movements",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "cash_movements",
+        "purchase_id"
+      ],
+      "writes": [
+        "s|col|public.cash_movements.purchase_id",
+        "n|col|public.cash_movements.purchase_id",
+        "e|col|public.cash_movements.purchase_id"
+      ],
+      "reads": [
+        "n|tbl|public.cash_movements",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "price_change_batches",
+        "purchase_id"
+      ],
+      "writes": [
+        "s|col|public.price_change_batches.purchase_id",
+        "n|col|public.price_change_batches.purchase_id",
+        "e|col|public.price_change_batches.purchase_id"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_batches",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "product_batches",
+        "purchase_id"
+      ],
+      "writes": [
+        "s|col|public.product_batches.purchase_id",
+        "n|col|public.product_batches.purchase_id",
+        "e|col|public.product_batches.purchase_id"
+      ],
+      "reads": [
+        "n|tbl|public.product_batches",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchase_items",
+        "received_quantity"
+      ],
+      "writes": [
+        "s|col|public.purchase_items.received_quantity",
+        "n|col|public.purchase_items.received_quantity",
+        "e|col|public.purchase_items.received_quantity"
+      ],
+      "reads": [
+        "n|tbl|public.purchase_items",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchase_items",
+        "batch_code"
+      ],
+      "writes": [
+        "s|col|public.purchase_items.batch_code",
+        "n|col|public.purchase_items.batch_code",
+        "e|col|public.purchase_items.batch_code"
+      ],
+      "reads": [
+        "n|tbl|public.purchase_items",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchase_items",
+        "expires_at"
+      ],
+      "writes": [
+        "s|col|public.purchase_items.expires_at",
+        "n|col|public.purchase_items.expires_at",
+        "e|col|public.purchase_items.expires_at"
+      ],
+      "reads": [
+        "n|tbl|public.purchase_items",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchases",
+        "update_costs"
+      ],
+      "writes": [
+        "s|col|public.purchases.update_costs",
+        "n|col|public.purchases.update_costs",
+        "e|col|public.purchases.update_costs"
+      ],
+      "reads": [
+        "n|tbl|public.purchases",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchases",
+        "client_purchase_id"
+      ],
+      "writes": [
+        "s|col|public.purchases.client_purchase_id",
+        "n|col|public.purchases.client_purchase_id",
+        "e|col|public.purchases.client_purchase_id"
+      ],
+      "reads": [
+        "n|tbl|public.purchases",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchases",
+        "cancelled_at"
+      ],
+      "writes": [
+        "s|col|public.purchases.cancelled_at",
+        "n|col|public.purchases.cancelled_at",
+        "e|col|public.purchases.cancelled_at"
+      ],
+      "reads": [
+        "n|tbl|public.purchases",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchases",
+        "cancelled_by_user_id"
+      ],
+      "writes": [
+        "s|col|public.purchases.cancelled_by_user_id",
+        "n|col|public.purchases.cancelled_by_user_id",
+        "e|col|public.purchases.cancelled_by_user_id"
+      ],
+      "reads": [
+        "n|tbl|public.purchases",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "purchases",
+        "cancel_reason"
+      ],
+      "writes": [
+        "s|col|public.purchases.cancel_reason",
+        "n|col|public.purchases.cancel_reason",
+        "e|col|public.purchases.cancel_reason"
+      ],
+      "reads": [
+        "n|tbl|public.purchases",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cash_movements",
+        "cash_movements_expense_idx"
+      ],
+      "writes": [
+        "s|idx|public.cash_movements_expense_idx",
+        "n|idx|public.cash_movements_expense_idx",
+        "e|idx|public.cash_movements_expense_idx",
+        "n|rel|public.cash_movements_expense_idx"
+      ],
+      "reads": [
+        "n|tbl|public.cash_movements",
+        "n|sch|public",
+        "n|col|public.cash_movements.expense_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cash_movements",
+        "cash_movements_purchase_idx"
+      ],
+      "writes": [
+        "s|idx|public.cash_movements_purchase_idx",
+        "n|idx|public.cash_movements_purchase_idx",
+        "e|idx|public.cash_movements_purchase_idx",
+        "n|rel|public.cash_movements_purchase_idx"
+      ],
+      "reads": [
+        "n|tbl|public.cash_movements",
+        "n|sch|public",
+        "n|col|public.cash_movements.purchase_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "price_change_items",
+        "price_change_items_batch_product_idx"
+      ],
+      "writes": [
+        "s|idx|public.price_change_items_batch_product_idx",
+        "n|idx|public.price_change_items_batch_product_idx",
+        "e|idx|public.price_change_items_batch_product_idx",
+        "n|rel|public.price_change_items_batch_product_idx"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_items",
+        "n|sch|public",
+        "n|col|public.price_change_items.batch_id",
+        "n|col|public.price_change_items.product_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "price_change_pack_items",
+        "price_change_pack_items_batch_idx"
+      ],
+      "writes": [
+        "s|idx|public.price_change_pack_items_batch_idx",
+        "n|idx|public.price_change_pack_items_batch_idx",
+        "e|idx|public.price_change_pack_items_batch_idx",
+        "n|rel|public.price_change_pack_items_batch_idx"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_pack_items",
+        "n|sch|public",
+        "n|col|public.price_change_pack_items.batch_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "price_change_pack_items",
+        "price_change_pack_items_batch_pack_idx"
+      ],
+      "writes": [
+        "s|idx|public.price_change_pack_items_batch_pack_idx",
+        "n|idx|public.price_change_pack_items_batch_pack_idx",
+        "e|idx|public.price_change_pack_items_batch_pack_idx",
+        "n|rel|public.price_change_pack_items_batch_pack_idx"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_pack_items",
+        "n|sch|public",
+        "n|col|public.price_change_pack_items.batch_id",
+        "n|col|public.price_change_pack_items.presentation_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "processed_requests",
+        "processed_requests_tenant_scope_request_idx"
+      ],
+      "writes": [
+        "s|idx|public.processed_requests_tenant_scope_request_idx",
+        "n|idx|public.processed_requests_tenant_scope_request_idx",
+        "e|idx|public.processed_requests_tenant_scope_request_idx",
+        "n|rel|public.processed_requests_tenant_scope_request_idx"
+      ],
+      "reads": [
+        "n|tbl|public.processed_requests",
+        "n|sch|public",
+        "n|col|public.processed_requests.tenant_id",
+        "n|col|public.processed_requests.scope",
+        "n|col|public.processed_requests.request_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "product_batches",
+        "product_batches_purchase_idx"
+      ],
+      "writes": [
+        "s|idx|public.product_batches_purchase_idx",
+        "n|idx|public.product_batches_purchase_idx",
+        "e|idx|public.product_batches_purchase_idx",
+        "n|rel|public.product_batches_purchase_idx"
+      ],
+      "reads": [
+        "n|tbl|public.product_batches",
+        "n|sch|public",
+        "n|col|public.product_batches.purchase_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "purchases",
+        "purchases_tenant_client_purchase_idx"
+      ],
+      "writes": [
+        "s|idx|public.purchases_tenant_client_purchase_idx",
+        "n|idx|public.purchases_tenant_client_purchase_idx",
+        "e|idx|public.purchases_tenant_client_purchase_idx",
+        "n|rel|public.purchases_tenant_client_purchase_idx"
+      ],
+      "reads": [
+        "n|tbl|public.purchases",
+        "n|sch|public",
+        "n|col|public.purchases.tenant_id",
+        "n|col|public.purchases.client_purchase_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "cash_movements"
+      ],
+      "writes": [
+        "s|fk|public.cash_movements.cash_movements_expense_id_expenses_id_fkey",
+        "n|fk|public.cash_movements.cash_movements_expense_id_expenses_id_fkey",
+        "e|fk|public.cash_movements.cash_movements_expense_id_expenses_id_fkey",
+        "n|con|public.cash_movements.cash_movements_expense_id_expenses_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.cash_movements",
+        "n|sch|public",
+        "n|tbl|public.expenses",
+        "n|sch|public",
+        "n|col|public.cash_movements.expense_id",
+        "n|col|public.expenses.id",
+        "e|uniqueness|public.expenses.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "cash_movements"
+      ],
+      "writes": [
+        "s|fk|public.cash_movements.cash_movements_purchase_id_purchases_id_fkey",
+        "n|fk|public.cash_movements.cash_movements_purchase_id_purchases_id_fkey",
+        "e|fk|public.cash_movements.cash_movements_purchase_id_purchases_id_fkey",
+        "n|con|public.cash_movements.cash_movements_purchase_id_purchases_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.cash_movements",
+        "n|sch|public",
+        "n|tbl|public.purchases",
+        "n|sch|public",
+        "n|col|public.cash_movements.purchase_id",
+        "n|col|public.purchases.id",
+        "e|uniqueness|public.purchases.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_change_batches"
+      ],
+      "writes": [
+        "s|fk|public.price_change_batches.price_change_batches_purchase_id_purchases_id_fkey",
+        "n|fk|public.price_change_batches.price_change_batches_purchase_id_purchases_id_fkey",
+        "e|fk|public.price_change_batches.price_change_batches_purchase_id_purchases_id_fkey",
+        "n|con|public.price_change_batches.price_change_batches_purchase_id_purchases_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_batches",
+        "n|sch|public",
+        "n|tbl|public.purchases",
+        "n|sch|public",
+        "n|col|public.price_change_batches.purchase_id",
+        "n|col|public.purchases.id",
+        "e|uniqueness|public.purchases.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_change_pack_items"
+      ],
+      "writes": [
+        "s|fk|public.price_change_pack_items.price_change_pack_items_tenant_id_tenants_id_fkey",
+        "n|fk|public.price_change_pack_items.price_change_pack_items_tenant_id_tenants_id_fkey",
+        "e|fk|public.price_change_pack_items.price_change_pack_items_tenant_id_tenants_id_fkey",
+        "n|con|public.price_change_pack_items.price_change_pack_items_tenant_id_tenants_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_pack_items",
+        "n|sch|public",
+        "n|tbl|public.tenants",
+        "n|sch|public",
+        "n|col|public.price_change_pack_items.tenant_id",
+        "n|col|public.tenants.id",
+        "e|uniqueness|public.tenants.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_change_pack_items"
+      ],
+      "writes": [
+        "s|fk|public.price_change_pack_items.price_change_pack_items_batch_id_price_change_batches_id_fkey",
+        "n|fk|public.price_change_pack_items.price_change_pack_items_batch_id_price_change_batches_id_fkey",
+        "e|fk|public.price_change_pack_items.price_change_pack_items_batch_id_price_change_batches_id_fkey",
+        "n|con|public.price_change_pack_items.price_change_pack_items_batch_id_price_change_batches_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_pack_items",
+        "n|sch|public",
+        "n|tbl|public.price_change_batches",
+        "n|sch|public",
+        "n|col|public.price_change_pack_items.batch_id",
+        "n|col|public.price_change_batches.id",
+        "e|uniqueness|public.price_change_batches.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_change_pack_items"
+      ],
+      "writes": [
+        "s|fk|public.price_change_pack_items.price_change_pack_items_nguqpeJPwhPs_fkey",
+        "n|fk|public.price_change_pack_items.price_change_pack_items_nguqpeJPwhPs_fkey",
+        "e|fk|public.price_change_pack_items.price_change_pack_items_nguqpeJPwhPs_fkey",
+        "n|con|public.price_change_pack_items.price_change_pack_items_nguqpeJPwhPs_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_pack_items",
+        "n|sch|public",
+        "n|tbl|public.product_presentations",
+        "n|sch|public",
+        "n|col|public.price_change_pack_items.presentation_id",
+        "n|col|public.product_presentations.id",
+        "e|uniqueness|public.product_presentations.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_change_pack_items"
+      ],
+      "writes": [
+        "s|fk|public.price_change_pack_items.price_change_pack_items_product_id_products_id_fkey",
+        "n|fk|public.price_change_pack_items.price_change_pack_items_product_id_products_id_fkey",
+        "e|fk|public.price_change_pack_items.price_change_pack_items_product_id_products_id_fkey",
+        "n|con|public.price_change_pack_items.price_change_pack_items_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_pack_items",
+        "n|sch|public",
+        "n|tbl|public.products",
+        "n|sch|public",
+        "n|col|public.price_change_pack_items.product_id",
+        "n|col|public.products.id",
+        "e|uniqueness|public.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "processed_requests"
+      ],
+      "writes": [
+        "s|fk|public.processed_requests.processed_requests_tenant_id_tenants_id_fkey",
+        "n|fk|public.processed_requests.processed_requests_tenant_id_tenants_id_fkey",
+        "e|fk|public.processed_requests.processed_requests_tenant_id_tenants_id_fkey",
+        "n|con|public.processed_requests.processed_requests_tenant_id_tenants_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.processed_requests",
+        "n|sch|public",
+        "n|tbl|public.tenants",
+        "n|sch|public",
+        "n|col|public.processed_requests.tenant_id",
+        "n|col|public.tenants.id",
+        "e|uniqueness|public.tenants.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "product_batches"
+      ],
+      "writes": [
+        "s|fk|public.product_batches.product_batches_purchase_id_purchases_id_fkey",
+        "n|fk|public.product_batches.product_batches_purchase_id_purchases_id_fkey",
+        "e|fk|public.product_batches.product_batches_purchase_id_purchases_id_fkey",
+        "n|con|public.product_batches.product_batches_purchase_id_purchases_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.product_batches",
+        "n|sch|public",
+        "n|tbl|public.purchases",
+        "n|sch|public",
+        "n|col|public.product_batches.purchase_id",
+        "n|col|public.purchases.id",
+        "e|uniqueness|public.purchases.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "purchases"
+      ],
+      "writes": [
+        "s|fk|public.purchases.purchases_cancelled_by_user_id_users_id_fkey",
+        "n|fk|public.purchases.purchases_cancelled_by_user_id_users_id_fkey",
+        "e|fk|public.purchases.purchases_cancelled_by_user_id_users_id_fkey",
+        "n|con|public.purchases.purchases_cancelled_by_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.purchases",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.purchases.cancelled_by_user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_policy",
+      "statementTarget": [
+        "table",
+        "public",
+        "price_change_pack_items"
+      ],
+      "writes": [
+        "s|pol|public.price_change_pack_items.tenant_isolation",
+        "n|pol|public.price_change_pack_items.tenant_isolation",
+        "e|pol|public.price_change_pack_items.tenant_isolation"
+      ],
+      "reads": [
+        "n|tbl|public.price_change_pack_items",
+        "n|sch|public",
+        "e|rls|public.price_change_pack_items"
+      ]
+    },
+    {
+      "statementType": "create_policy",
+      "statementTarget": [
+        "table",
+        "public",
+        "processed_requests"
+      ],
+      "writes": [
+        "s|pol|public.processed_requests.tenant_isolation",
+        "n|pol|public.processed_requests.tenant_isolation",
+        "e|pol|public.processed_requests.tenant_isolation"
+      ],
+      "reads": [
+        "n|tbl|public.processed_requests",
+        "n|sch|public",
+        "e|rls|public.processed_requests"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "price_change_pack_items",
+        "isRlsEnabled": true,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "processed_requests",
+        "isRlsEnabled": true,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_movements",
+        "name": "expense_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_movements",
+        "name": "purchase_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_batches",
+        "name": "purchase_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "batch_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "presentation_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "product_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "old_sale_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "new_sale_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "scope",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "request_id",
+        "type": "varchar(80)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "result",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_batches",
+        "name": "purchase_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchase_items",
+        "name": "received_quantity",
+        "type": "numeric(12,3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'0'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchase_items",
+        "name": "batch_code",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchase_items",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchases",
+        "name": "update_costs",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchases",
+        "name": "client_purchase_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchases",
+        "name": "cancelled_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchases",
+        "name": "cancelled_by_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchases",
+        "name": "cancel_reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_movements",
+        "name": "cash_movements_expense_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "expense_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_movements",
+        "name": "cash_movements_purchase_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "purchase_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_items",
+        "name": "price_change_items_batch_product_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "batch_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "product_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "price_change_pack_items_batch_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "batch_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "price_change_pack_items_batch_pack_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "batch_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "presentation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "processed_requests_tenant_scope_request_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "scope",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "request_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_batches",
+        "name": "product_batches_purchase_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "purchase_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchases",
+        "name": "purchases_tenant_client_purchase_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "client_purchase_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"client_purchase_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_movements",
+        "name": "cash_movements_expense_id_expenses_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "expense_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "expenses",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cash_movements",
+        "name": "cash_movements_purchase_id_purchases_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "purchase_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "purchases",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_batches",
+        "name": "price_change_batches_purchase_id_purchases_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "purchase_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "purchases",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "price_change_pack_items_tenant_id_tenants_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tenant_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tenants",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "price_change_pack_items_batch_id_price_change_batches_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "batch_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "price_change_batches",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "price_change_pack_items_nguqpeJPwhPs_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "presentation_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "product_presentations",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "price_change_pack_items_product_id_products_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "product_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "products",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "processed_requests_tenant_id_tenants_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tenant_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tenants",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "product_batches",
+        "name": "product_batches_purchase_id_purchases_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "purchase_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "purchases",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "purchases",
+        "name": "purchases_cancelled_by_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cancelled_by_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "price_change_pack_items_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "processed_requests_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "price_change_pack_items",
+        "name": "tenant_isolation",
+        "as": "PERMISSIVE",
+        "for": "ALL",
+        "roles": [
+          "public"
+        ],
+        "using": "\"price_change_pack_items\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "withCheck": "\"price_change_pack_items\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "entityType": "policies"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "processed_requests",
+        "name": "tenant_isolation",
+        "as": "PERMISSIVE",
+        "for": "ALL",
+        "roles": [
+          "public"
+        ],
+        "using": "\"processed_requests\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "withCheck": "\"processed_requests\".\"tenant_id\" = nullif(current_setting('app.tenant_id', true), '')::uuid",
+        "entityType": "policies"
+      }
+    }
+  ]
+}

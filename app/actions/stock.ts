@@ -1,10 +1,11 @@
 'use server';
 
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { withTenant } from '@/db';
 import { auditLog, categories, products, stockMovements } from '@/db/schema';
 import { requireActionContext } from '@/lib/auth-context';
+import { withIdempotency } from '@/lib/idempotency';
 import { lookupGlobalBarcode } from '@/lib/global-catalog-seed';
 import type { ProductUnit } from '@/lib/pos';
 import { sanitizeProductImageUrl } from '@/lib/product-image';
@@ -278,6 +279,7 @@ export async function quickAdjustStockAction(input: {
   mode: 'delta' | 'absolute';
   quantity: number;
   reason?: string;
+  idempotencyKey?: string | null;
 }): Promise<QuickAdjustStockResult> {
   const ctx = await requireActionContext('catalog:manage');
 
@@ -294,46 +296,57 @@ export async function quickAdjustStockAction(input: {
 
   try {
     const result = await withTenant(ctx.tenantId, async (tx) => {
-      const [current] = await tx
-        .select()
-        .from(products)
-        .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)))
-        .limit(1);
-      if (!current) throw new Error('Producto no encontrado.');
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.tenantId}))`);
+      const { result: adjusted } = await withIdempotency(
+        tx,
+        ctx.tenantId,
+        'stock:quick-adjust',
+        input.idempotencyKey,
+        async () => {
+          const [current] = await tx
+            .select()
+            .from(products)
+            .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)))
+            .for('update')
+            .limit(1);
+          if (!current) throw new Error('Producto no encontrado.');
 
-      const currentStock = Number(current.stockQuantity);
-      const target = mode === 'absolute' ? quantity : currentStock + quantity;
-      if (target < 0) throw new Error('El stock no puede quedar negativo.');
+          const currentStock = Number(current.stockQuantity);
+          const target = mode === 'absolute' ? quantity : currentStock + quantity;
+          if (target < 0) throw new Error('El stock no puede quedar negativo.');
 
-      const balance = Math.round(target * 1000) / 1000;
-      const delta = Math.round((balance - currentStock) * 1000) / 1000;
-      if (delta === 0) return { balance, delta: 0 };
+          const balance = Math.round(target * 1000) / 1000;
+          const delta = Math.round((balance - currentStock) * 1000) / 1000;
+          if (delta === 0) return { balance, delta: 0 };
 
-      await tx
-        .update(products)
-        .set({ stockQuantity: String(balance), updatedAt: new Date() })
-        .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)));
+          await tx
+            .update(products)
+            .set({ stockQuantity: String(balance), updatedAt: new Date() })
+            .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)));
 
-      await tx.insert(stockMovements).values({
-        tenantId: ctx.tenantId,
-        productId,
-        type: 'adjustment',
-        quantityDelta: String(delta),
-        balanceAfter: String(balance),
-        userId: ctx.user.id,
-        reason,
-      });
+          await tx.insert(stockMovements).values({
+            tenantId: ctx.tenantId,
+            productId,
+            type: 'adjustment',
+            quantityDelta: String(delta),
+            balanceAfter: String(balance),
+            userId: ctx.user.id,
+            reason,
+          });
 
-      await tx.insert(auditLog).values({
-        tenantId: ctx.tenantId,
-        userId: ctx.user.id,
-        action: 'product.stock_adjusted',
-        entity: 'product',
-        entityId: productId,
-        metadata: { name: current.name, delta, balance, reason },
-      });
+          await tx.insert(auditLog).values({
+            tenantId: ctx.tenantId,
+            userId: ctx.user.id,
+            action: 'product.stock_adjusted',
+            entity: 'product',
+            entityId: productId,
+            metadata: { name: current.name, delta, balance, reason },
+          });
 
-      return { balance, delta };
+          return { balance, delta };
+        },
+      );
+      return adjusted;
     });
 
     revalidateInventorySurfaces();
@@ -354,6 +367,7 @@ export async function batchAdjustStockAction(input: {
   mode: 'delta' | 'absolute';
   reason?: string;
   items: Array<{ productId: string; quantity: number }>;
+  idempotencyKey?: string | null;
 }): Promise<BatchStockAdjustmentResult> {
   const ctx = await requireActionContext('catalog:manage');
 
@@ -385,67 +399,79 @@ export async function batchAdjustStockAction(input: {
 
   try {
     const updated = await withTenant(ctx.tenantId, async (tx) => {
-      const ids = [...aggregated.keys()];
-      const existingRows = await tx
-        .select()
-        .from(products)
-        .where(and(eq(products.tenantId, ctx.tenantId), inArray(products.id, ids)));
-      const byId = new Map(existingRows.map((p) => [p.id, p]));
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.tenantId}))`);
+      const { result: out } = await withIdempotency(
+        tx,
+        ctx.tenantId,
+        'stock:batch-adjust',
+        input.idempotencyKey,
+        async () => {
+          const ids = [...aggregated.keys()];
+          const existingRows = await tx
+            .select()
+            .from(products)
+            .where(and(eq(products.tenantId, ctx.tenantId), inArray(products.id, ids)))
+            .orderBy(products.id)
+            .for('update');
+          const byId = new Map(existingRows.map((p) => [p.id, p]));
 
-      let changedCount = 0;
-      const now = new Date();
-      const movementRows: Array<{
-        tenantId: string;
-        productId: string;
-        type: 'adjustment';
-        quantityDelta: string;
-        balanceAfter: string;
-        userId: string;
-        reason: string;
-      }> = [];
+          let changedCount = 0;
+          const now = new Date();
+          const movementRows: Array<{
+            tenantId: string;
+            productId: string;
+            type: 'adjustment';
+            quantityDelta: string;
+            balanceAfter: string;
+            userId: string;
+            reason: string;
+          }> = [];
 
-      for (const [productId, value] of aggregated.entries()) {
-        const current = byId.get(productId);
-        if (!current) continue;
-        const currentStock = Number(current.stockQuantity);
-        const target = mode === 'absolute' ? value : currentStock + value;
-        if (target < 0) {
-          throw new Error(`El stock de "${current.name}" no puede quedar negativo.`);
-        }
-        const balance = Math.round(target * 1000) / 1000;
-        const delta = Math.round((balance - currentStock) * 1000) / 1000;
-        if (delta === 0) continue;
+          for (const [productId, value] of aggregated.entries()) {
+            const current = byId.get(productId);
+            if (!current) continue;
+            const currentStock = Number(current.stockQuantity);
+            const target = mode === 'absolute' ? value : currentStock + value;
+            if (target < 0) {
+              throw new Error(`El stock de "${current.name}" no puede quedar negativo.`);
+            }
+            const balance = Math.round(target * 1000) / 1000;
+            const delta = Math.round((balance - currentStock) * 1000) / 1000;
+            if (delta === 0) continue;
 
-        await tx
-          .update(products)
-          .set({ stockQuantity: String(balance), updatedAt: now })
-          .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)));
+            await tx
+              .update(products)
+              .set({ stockQuantity: String(balance), updatedAt: now })
+              .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)));
 
-        movementRows.push({
-          tenantId: ctx.tenantId,
-          productId,
-          type: 'adjustment',
-          quantityDelta: String(delta),
-          balanceAfter: String(balance),
-          userId: ctx.user.id,
-          reason,
-        });
-        changedCount++;
-      }
+            movementRows.push({
+              tenantId: ctx.tenantId,
+              productId,
+              type: 'adjustment',
+              quantityDelta: String(delta),
+              balanceAfter: String(balance),
+              userId: ctx.user.id,
+              reason,
+            });
+            changedCount++;
+          }
 
-      if (movementRows.length > 0) {
-        await tx.insert(stockMovements).values(movementRows);
-        await tx.insert(auditLog).values({
-          tenantId: ctx.tenantId,
-          userId: ctx.user.id,
-          action: 'product.stock_batch_adjusted',
-          entity: 'product',
-          entityId: null,
-          metadata: { mode, reason, updated: changedCount },
-        });
-      }
+          if (movementRows.length > 0) {
+            await tx.insert(stockMovements).values(movementRows);
+            await tx.insert(auditLog).values({
+              tenantId: ctx.tenantId,
+              userId: ctx.user.id,
+              action: 'product.stock_batch_adjusted',
+              entity: 'product',
+              entityId: null,
+              metadata: { mode, reason, updated: changedCount },
+            });
+          }
 
-      return changedCount;
+          return { updated: changedCount };
+        },
+      );
+      return out.updated;
     });
 
     revalidateInventorySurfaces();

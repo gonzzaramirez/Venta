@@ -8,6 +8,7 @@ import {
   tenantDayStartSql,
   tenantLocalDateSql,
   tenantLocalHourSql,
+  zonedLocalDateTimeToUtc,
 } from '../lib/timezone';
 
 test('normalizeTimezone accepts valid IANA zones and falls back safely', () => {
@@ -35,4 +36,17 @@ test('timezone SQL helpers emit validated constant literals without bind paramet
   const dayStartQuery = dialect.sqlToQuery(tenantDayStartSql("bad'tz"));
   assert.equal(dayStartQuery.params.length, 0);
   assert.ok(dayStartQuery.sql.includes(`'${DEFAULT_TIMEZONE}'`));
+});
+
+test('zonedLocalDateTimeToUtc convierte hora local argentina a UTC y rechaza fechas inexistentes', () => {
+  assert.equal(
+    zonedLocalDateTimeToUtc('2026-12-28', 12, 0, 'America/Argentina/Buenos_Aires').toISOString(),
+    '2026-12-28T15:00:00.000Z',
+  );
+  assert.equal(
+    zonedLocalDateTimeToUtc('2026-12-28', 9, 0, 'UTC').toISOString(),
+    '2026-12-28T09:00:00.000Z',
+  );
+  assert.throws(() => zonedLocalDateTimeToUtc('2026-02-31', 12, 0, 'UTC'), /no existe en el calendario/);
+  assert.throws(() => zonedLocalDateTimeToUtc('28/12/2026', 12, 0, 'UTC'), /formato/);
 });

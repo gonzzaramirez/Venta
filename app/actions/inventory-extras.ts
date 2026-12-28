@@ -1,8 +1,12 @@
 'use server';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { withTenant } from '@/db';
+import { userFacingErrorMessage } from '@/lib/error-message';
+import { withIdempotency } from '@/lib/idempotency';
+import { isRedirectError } from '@/lib/router-errors';
+import type { ActionResult } from '@/lib/action-result';
 import {
   auditLog,
   productBatches,
@@ -26,78 +30,105 @@ function parseCents(raw: FormDataEntryValue | null, label: string) {
   return Math.round(num * 100);
 }
 
-export async function addProductBatch(formData: FormData) {
-  const ctx = await requireActionContext('catalog:manage');
-  const productId = String(formData.get('productId') ?? '').trim();
-  const batchCode = String(formData.get('batchCode') ?? '').trim().slice(0, 64);
-  const rawExpires = String(formData.get('expiresAt') ?? '').trim();
-  const quantity = roundQuantity(parsePositiveNumber(formData.get('quantity'), 'La cantidad'));
-  const unitCostCents = parseCents(formData.get('unitCost'), 'El costo unitario');
+export async function addProductBatch(formData: FormData): Promise<ActionResult> {
+  try {
+    const ctx = await requireActionContext('catalog:manage');
+    const productId = String(formData.get('productId') ?? '').trim();
+    const batchCode = String(formData.get('batchCode') ?? '').trim().slice(0, 64);
+    const rawExpires = String(formData.get('expiresAt') ?? '').trim();
+    const quantity = roundQuantity(parsePositiveNumber(formData.get('quantity'), 'La cantidad'));
+    const unitCostCents = parseCents(formData.get('unitCost'), 'El costo unitario');
 
-  if (!productId) throw new Error('Producto inválido');
-  if (!batchCode) throw new Error('Indicá el código o número de lote');
+    if (!productId) throw new Error('Producto inválido');
+    if (!batchCode) throw new Error('Indicá el código o número de lote');
 
-  const expiresAt = rawExpires ? new Date(`${rawExpires}T23:59:59Z`) : null;
-  if (expiresAt && Number.isNaN(expiresAt.getTime())) {
-    throw new Error('Fecha de vencimiento inválida');
+    const expiresAt = rawExpires ? new Date(`${rawExpires}T23:59:59Z`) : null;
+    if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+      throw new Error('Fecha de vencimiento inválida');
+    }
+
+    const { duplicate } = await withTenant(ctx.tenantId, async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.tenantId}))`);
+      return withIdempotency(
+        tx,
+        ctx.tenantId,
+        'stock:add-batch',
+        formData.get('idempotencyKey'),
+        async () => {
+          const [product] = await tx
+            .select()
+            .from(products)
+            .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)))
+            .for('update')
+            .limit(1);
+          if (!product) throw new Error('Producto no encontrado');
+
+          const [created] = await tx
+            .insert(productBatches)
+            .values({
+              tenantId: ctx.tenantId,
+              productId,
+              batchCode,
+              expiresAt,
+              quantity: String(quantity),
+              unitCostCents,
+            })
+            .returning({ id: productBatches.id });
+
+          const nextStock = roundQuantity(Number(product.stockQuantity) + quantity);
+          await tx
+            .update(products)
+            .set({ stockQuantity: String(nextStock), updatedAt: new Date() })
+            .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)));
+
+          await tx.insert(stockMovements).values({
+            tenantId: ctx.tenantId,
+            productId,
+            userId: ctx.user.id,
+            type: 'purchase',
+            quantityDelta: String(quantity),
+            balanceAfter: String(nextStock),
+            reason: `Ingreso lote ${batchCode}${rawExpires ? ` (vto. ${rawExpires})` : ''}`,
+          });
+
+          await tx.insert(auditLog).values({
+            tenantId: ctx.tenantId,
+            userId: ctx.user.id,
+            action: 'product.stock_adjusted',
+            entity: 'product',
+            entityId: productId,
+            metadata: {
+              name: product.name,
+              delta: quantity,
+              balance: nextStock,
+              reason: `Lote ${batchCode}`,
+              batchId: created.id,
+            },
+          });
+
+          return { batchId: created.id };
+        },
+      );
+    });
+
+    revalidatePath('/productos');
+    revalidatePath('/ventas');
+    revalidatePath('/actividad');
+    return {
+      ok: true,
+      title: duplicate ? 'Lote ya registrado' : 'Lote cargado',
+      description: duplicate
+        ? 'Este lote ya se había ingresado; no se duplicó el stock.'
+        : `Se sumaron ${quantity} unidades del lote ${batchCode}.`,
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      ok: false,
+      title: 'No se pudo cargar el lote',
+      description: userFacingErrorMessage(error, 'Revisá los datos del lote e intentá de nuevo.'),
+    };
   }
-
-  await withTenant(ctx.tenantId, async (tx) => {
-    const [product] = await tx
-      .select()
-      .from(products)
-      .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)))
-      .for('update')
-      .limit(1);
-    if (!product) throw new Error('Producto no encontrado');
-
-    const [created] = await tx
-      .insert(productBatches)
-      .values({
-        tenantId: ctx.tenantId,
-        productId,
-        batchCode,
-        expiresAt,
-        quantity: String(quantity),
-        unitCostCents,
-      })
-      .returning({ id: productBatches.id });
-
-    const nextStock = roundQuantity(Number(product.stockQuantity) + quantity);
-    await tx
-      .update(products)
-      .set({ stockQuantity: String(nextStock), updatedAt: new Date() })
-      .where(and(eq(products.id, productId), eq(products.tenantId, ctx.tenantId)));
-
-    await tx.insert(stockMovements).values({
-      tenantId: ctx.tenantId,
-      productId,
-      userId: ctx.user.id,
-      type: 'purchase',
-      quantityDelta: String(quantity),
-      balanceAfter: String(nextStock),
-      reason: `Ingreso lote ${batchCode}${rawExpires ? ` (vto. ${rawExpires})` : ''}`,
-    });
-
-    await tx.insert(auditLog).values({
-      tenantId: ctx.tenantId,
-      userId: ctx.user.id,
-      action: 'product.stock_adjusted',
-      entity: 'product',
-      entityId: productId,
-      metadata: {
-        name: product.name,
-        delta: quantity,
-        balance: nextStock,
-        reason: `Lote ${batchCode}`,
-        batchId: created.id,
-      },
-    });
-  });
-
-  revalidatePath('/productos');
-  revalidatePath('/ventas');
-  revalidatePath('/actividad');
 }
 
 export async function updateProductBatchStrategy(formData: FormData) {

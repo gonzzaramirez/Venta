@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, MoreHorizontal, PackagePlus, Pencil } from 'lucide-react';
 import { adjustStock, deactivateProduct, updateProduct } from '@/app/actions/catalog-admin';
 import { ActionForm } from '@/components/ui/action-form';
@@ -185,6 +185,8 @@ export function StockDialog({
   onOpenChange: (open: boolean) => void;
   product: ProductDialogRow;
 }) {
+  const keyInputRef = useRef<HTMLInputElement | null>(null);
+
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-w-xl p-5 sm:max-w-xl sm:p-6">
@@ -200,9 +202,20 @@ export function StockDialog({
         <ActionForm
           action={adjustStock}
           className="grid gap-4"
-          onSuccess={() => onOpenChange(false)}
+          onSuccess={() => {
+            if (keyInputRef.current) keyInputRef.current.value = crypto.randomUUID();
+            onOpenChange(false);
+          }}
         >
           <input name="id" type="hidden" value={product.id} />
+          <input
+            name="idempotencyKey"
+            ref={(el) => {
+              keyInputRef.current = el;
+              if (el && !el.value) el.value = crypto.randomUUID();
+            }}
+            type="hidden"
+          />
           <SelectField
             defaultValue="delta"
             label="Operación"

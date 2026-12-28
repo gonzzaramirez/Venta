@@ -175,7 +175,12 @@ export default async function ExpensesPage({
                     type="checkbox"
                   />
                 </Field>
-              ) : null}
+              ) : (
+                <p className="rounded-[10px] border border-border bg-paper px-3 py-2.5 text-xs text-muted-foreground">
+                  La caja está cerrada: el gasto quedará registrado en reportes sin descontar
+                  efectivo de ningún turno.
+                </p>
+              )}
               <Button size="lg" type="submit">
                 Registrar gasto
               </Button>
@@ -231,7 +236,7 @@ export default async function ExpensesPage({
                         {formatARS(row.amountCents)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <ActionForm action={deleteExpense} silent>
+                        <ActionForm action={deleteExpense}>
                           <input name="id" type="hidden" value={row.id} />
                           <Button
                             aria-label={`Eliminar ${row.description}`}

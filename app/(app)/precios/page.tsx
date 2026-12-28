@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { connection } from 'next/server';
 import { PageHeader } from '@/components/layout/page-header';
 import { PricingCenter } from '@/components/pricing/pricing-center';
@@ -83,6 +83,7 @@ export default async function PricingPage() {
             source: priceChangeBatches.source,
             description: priceChangeBatches.description,
             itemCount: priceChangeBatches.itemCount,
+            packItemCount: sql<number>`(select count(*)::int from price_change_pack_items where batch_id = ${priceChangeBatches.id})`,
             createdAt: priceChangeBatches.createdAt,
             revertedAt: priceChangeBatches.revertedAt,
             actorName: users.name,
@@ -119,6 +120,7 @@ export default async function PricingPage() {
           source: batch.source,
           description: batch.description,
           itemCount: batch.itemCount,
+          packItemCount: batch.packItemCount,
           createdAt: batch.createdAt.toISOString(),
           revertedAt: batch.revertedAt ? batch.revertedAt.toISOString() : null,
           actorName: batch.actorName,

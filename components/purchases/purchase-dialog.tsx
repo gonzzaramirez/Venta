@@ -33,10 +33,16 @@ type PurchaseLine = {
   productId: string;
   name: string;
   quantity: string;
+  receivedNow: string;
   unitCost: string;
   batchCode: string;
   expiresAt: string;
 };
+
+function parseQty(raw: string): number {
+  const value = Number(raw.replace(',', '.').trim());
+  return Number.isFinite(value) ? value : 0;
+}
 
 function toCents(raw: string): number {
   const num = Number(raw.replace(',', '.').trim());
@@ -47,20 +53,25 @@ function toCents(raw: string): number {
 export function PurchaseDialog({
   products,
   suppliers,
+  hasOpenCash = false,
 }: {
   products: PurchaseProductOption[];
   suppliers: PurchaseSupplierOption[];
+  hasOpenCash?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [supplierId, setSupplierId] = useState('none');
   const [notes, setNotes] = useState('');
   const [updateCosts, setUpdateCosts] = useState(true);
+  const [receiveMode, setReceiveMode] = useState<'full' | 'partial'>('full');
+  const [payInCash, setPayInCash] = useState(false);
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState<PurchaseLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const inFlightRef = useRef(false);
+  const clientPurchaseIdRef = useRef<string | null>(null);
 
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -78,7 +89,11 @@ export function PurchaseDialog({
       if (current.some((l) => l.productId === product.id)) {
         return current.map((l) =>
           l.productId === product.id
-            ? { ...l, quantity: String((Number(l.quantity.replace(',', '.')) || 0) + 1) }
+            ? {
+                ...l,
+                quantity: String((parseQty(l.quantity) || 0) + 1),
+                receivedNow: String((parseQty(l.receivedNow) || 0) + 1),
+              }
             : l,
         );
       }
@@ -88,6 +103,7 @@ export function PurchaseDialog({
           productId: product.id,
           name: product.name,
           quantity: '1',
+          receivedNow: '1',
           unitCost: (product.purchasePriceCents / 100).toFixed(2).replace('.', ','),
           batchCode: '',
           expiresAt: '',
@@ -108,28 +124,66 @@ export function PurchaseDialog({
   };
 
   const totalCents = lines.reduce((sum, line) => {
-    const qty = Number(line.quantity.replace(',', '.')) || 0;
+    return sum + Math.round(toCents(line.unitCost) * (parseQty(line.quantity) || 0));
+  }, 0);
+
+  const receivedNowCents = lines.reduce((sum, line) => {
+    const qty =
+      receiveMode === 'full'
+        ? parseQty(line.quantity) || 0
+        : Math.max(0, parseQty(line.receivedNow));
     return sum + Math.round(toCents(line.unitCost) * qty);
   }, 0);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (lines.length === 0 || inFlightRef.current) return;
-    inFlightRef.current = true;
-    setError(null);
 
-    const payload = lines.map((line) => ({
-      productId: line.productId,
-      quantity: Number(line.quantity.replace(',', '.')) || 0,
-      unitCostCents: toCents(line.unitCost),
-      batchCode: line.batchCode.trim() || null,
-      expiresAt: line.expiresAt.trim() || null,
-    }));
+    if (payInCash && !hasOpenCash) {
+      setError(
+        'No hay una caja abierta para pagar en efectivo. Abrí la caja en la sección Caja o desmarcá el pago desde caja.',
+      );
+      return;
+    }
+
+    const payload: Array<{
+      productId: string;
+      quantity: number;
+      receivedQuantity: number;
+      unitCostCents: number;
+      batchCode: string | null;
+      expiresAt: string | null;
+    }> = [];
+    for (const line of lines) {
+      const quantity = parseQty(line.quantity) || 0;
+      const receivedQuantity =
+        receiveMode === 'full' ? quantity : parseQty(line.receivedNow);
+      if (quantity <= 0 || receivedQuantity < 0 || receivedQuantity - quantity > 0.0005) {
+        setError(
+          `Revisá las cantidades de "${line.name}": deben ser positivas y lo recibido hoy no puede superar el remito.`,
+        );
+        return;
+      }
+      payload.push({
+        productId: line.productId,
+        quantity,
+        receivedQuantity,
+        unitCostCents: toCents(line.unitCost),
+        batchCode: line.batchCode.trim() || null,
+        expiresAt: line.expiresAt.trim() || null,
+      });
+    }
+
+    setError(null);
+    inFlightRef.current = true;
+    if (!clientPurchaseIdRef.current) clientPurchaseIdRef.current = crypto.randomUUID();
 
     const fd = new FormData();
     fd.set('supplierId', supplierId);
     fd.set('notes', notes);
     fd.set('updateCosts', String(updateCosts));
+    fd.set('payInCash', String(payInCash));
+    fd.set('clientPurchaseId', clientPurchaseIdRef.current);
     fd.set('items', JSON.stringify(payload));
 
     startTransition(async () => {
@@ -139,21 +193,39 @@ export function PurchaseDialog({
           setError(res.error);
           return;
         }
+        clientPurchaseIdRef.current = null;
         setOpen(false);
         setLines([]);
         setNotes('');
         setSupplierId('none');
-        gooeyToast.success(`Compra #${res.purchaseNumber} registrada`, {
-          description: `${formatARS(res.totalCents)} · Stock y costos actualizados.`,
-          duration: 4500,
-          showProgress: false,
-          showTimestamp: false,
-          preset: 'snappy',
-          sound: false,
-        });
+        setReceiveMode('full');
+        setPayInCash(false);
+        gooeyToast.success(
+          res.duplicated
+            ? `La compra #${res.purchaseNumber} ya estaba registrada`
+            : `Compra #${res.purchaseNumber} registrada`,
+          {
+            description: res.paidCashCents
+              ? `${formatARS(res.receivedTotalCents)} recibidos · Pagados ${formatARS(res.paidCashCents)} desde caja.`
+              : `${formatARS(res.receivedTotalCents)} recibidos en stock${
+                  res.receivedTotalCents !== res.totalCents
+                    ? ` (remito por ${formatARS(res.totalCents)})`
+                    : ''
+                }.`,
+            duration: 4500,
+            showProgress: false,
+            showTimestamp: false,
+            preset: 'snappy',
+            sound: false,
+          },
+        );
         router.refresh();
-      } catch {
-        setError('No se pudo registrar la compra. Revisá la conexión e intentá de nuevo.');
+      } catch (cause) {
+        setError(
+          cause instanceof Error && cause.message
+            ? cause.message
+            : 'No se pudo registrar la compra. Revisá la conexión e intentá de nuevo.',
+        );
       } finally {
         inFlightRef.current = false;
       }
@@ -180,8 +252,8 @@ export function PurchaseDialog({
               Registrar compra / ingreso de mercadería
             </DialogTitle>
             <DialogDescription>
-              Sumá stock, actualizá el costo del proveedor y opcionalmente cargá lotes con
-              vencimiento en un solo paso.
+              Cargá un remito completo o parcial, sumá lotes con vencimiento y pagá desde caja si
+              corresponde.
             </DialogDescription>
           </DialogHeader>
 
@@ -212,6 +284,48 @@ export function PurchaseDialog({
                   placeholder="Ej. Remito #0004-00012345"
                   value={notes}
                 />
+              </div>
+            </div>
+
+            <div className="grid gap-3 rounded-[10px] border border-border bg-fog/40 p-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Recepción</label>
+                <select
+                  className="h-10 w-full rounded-[10px] border border-input bg-paper px-3 text-sm"
+                  onChange={(e) => {
+                    const next = e.target.value as 'full' | 'partial';
+                    setReceiveMode(next);
+                    if (next === 'partial') {
+                      setLines((current) =>
+                        current.map((l) => ({
+                          ...l,
+                          receivedNow: l.receivedNow || l.quantity,
+                        })),
+                      );
+                    }
+                  }}
+                  value={receiveMode}
+                >
+                  <option value="full">Recibido completo ahora</option>
+                  <option value="partial">Recepción parcial o remito pendiente</option>
+                </select>
+              </div>
+              <div className="flex flex-col justify-center space-y-1">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                  <input
+                    checked={payInCash}
+                    className="size-4 accent-lime-voltage"
+                    disabled={!hasOpenCash}
+                    onChange={(e) => setPayInCash(e.target.checked)}
+                    type="checkbox"
+                  />
+                  Pagar en efectivo desde la caja abierta
+                </label>
+                <p className="text-[11px] text-muted-foreground">
+                  {hasOpenCash
+                    ? `Descuenta ${formatARS(receivedNowCents)} del efectivo del turno por lo recibido ahora.`
+                    : 'No hay caja abierta: abrí caja para habilitar el pago en efectivo.'}
+                </p>
               </div>
             </div>
 
@@ -249,19 +363,41 @@ export function PurchaseDialog({
 
             {lines.length > 0 ? (
               <div className="space-y-2">
+                {receiveMode === 'partial' ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>
+                      Indicá cuánto entra hoy de cada ítem. Lo que quede pendiente podés recibirlo
+                      después desde la tabla de compras.
+                    </span>
+                    <Button
+                      onClick={() =>
+                        setLines((current) =>
+                          current.map((l) => ({ ...l, receivedNow: '0' })),
+                        )
+                      }
+                      size="xs"
+                      type="button"
+                      variant="outline"
+                    >
+                      Cargar todo como pendiente (recibir después)
+                    </Button>
+                  </div>
+                ) : null}
                 {lines.map((line) => (
                   <div
-                    className="grid items-end gap-2 rounded-[10px] border border-border bg-paper p-3 sm:grid-cols-[minmax(0,1.4fr)_90px_110px_110px_135px_auto]"
+                    className={
+                      receiveMode === 'partial'
+                        ? 'grid items-end gap-2 rounded-[10px] border border-border bg-paper p-3 sm:grid-cols-[minmax(0,1.3fr)_75px_95px_105px_95px_120px_auto]'
+                        : 'grid items-end gap-2 rounded-[10px] border border-border bg-paper p-3 sm:grid-cols-[minmax(0,1.4fr)_90px_110px_110px_135px_auto]'
+                    }
                     key={line.productId}
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{line.name}</p>
                       <p className="font-mono text-xs text-muted-foreground">
-                        Subtotal:{' '}
+                        Subtotal remito:{' '}
                         {formatARS(
-                          Math.round(
-                            toCents(line.unitCost) * (Number(line.quantity.replace(',', '.')) || 0),
-                          ),
+                          Math.round(toCents(line.unitCost) * (parseQty(line.quantity) || 0)),
                         )}
                       </p>
                     </div>
@@ -270,10 +406,31 @@ export function PurchaseDialog({
                       <Input
                         className="h-9 text-right font-mono tabular-nums"
                         inputMode="decimal"
-                        onChange={(e) => updateLine(line.productId, { quantity: e.target.value })}
+                        onChange={(e) => {
+                          const quantity = e.target.value;
+                          updateLine(line.productId, {
+                            quantity,
+                            ...(receiveMode === 'full' ? { receivedNow: quantity } : {}),
+                          });
+                        }}
                         value={line.quantity}
                       />
                     </div>
+                    {receiveMode === 'partial' ? (
+                      <div>
+                        <label className="text-[11px] font-medium text-forest-ink">
+                          Recibido hoy
+                        </label>
+                        <Input
+                          className="h-9 text-right font-mono tabular-nums"
+                          inputMode="decimal"
+                          onChange={(e) =>
+                            updateLine(line.productId, { receivedNow: e.target.value })
+                          }
+                          value={line.receivedNow}
+                        />
+                      </div>
+                    ) : null}
                     <div>
                       <label className="text-[11px] text-muted-foreground">Costo unit. $</label>
                       <MoneyInput
@@ -325,7 +482,7 @@ export function PurchaseDialog({
                 onChange={(e) => setUpdateCosts(e.target.checked)}
                 type="checkbox"
               />
-              Actualizar el costo de compra del producto con el costo unitario ingresado
+              Actualizar el costo de compra del producto con el costo unitario recibido
             </label>
 
             {error ? (
@@ -336,11 +493,21 @@ export function PurchaseDialog({
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <div>
-                <p className="text-xs text-muted-foreground">Total compra</p>
-                <p className="font-mono text-2xl font-bold text-obsidian tabular-nums">
-                  {formatARS(totalCents)}
-                </p>
+              <div className="flex flex-wrap gap-6">
+                <div>
+                  <p className="text-xs text-muted-foreground">Total remito</p>
+                  <p className="font-mono text-xl font-bold text-obsidian tabular-nums">
+                    {formatARS(totalCents)}
+                  </p>
+                </div>
+                {receiveMode === 'partial' ? (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Recibido ahora</p>
+                    <p className="font-mono text-xl font-bold text-forest-ink tabular-nums">
+                      {formatARS(receivedNowCents)}
+                    </p>
+                  </div>
+                ) : null}
               </div>
               <div className="flex gap-2">
                 <Button onClick={() => setOpen(false)} type="button" variant="outline">

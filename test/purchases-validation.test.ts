@@ -22,3 +22,32 @@ test('normalizePurchaseItems validates, sorts and computes subtotals', () => {
     /mayor a cero/,
   );
 });
+
+test('normalizePurchaseItems soporta recepción parcial y valida límites de receivedQuantity', () => {
+  const items = normalizePurchaseItems([
+    { productId: 'p1', quantity: 10, receivedQuantity: 4, unitCostCents: 1000_00 },
+    { productId: 'p1', quantity: 2, receivedQuantity: 0, unitCostCents: 1000_00 },
+    { productId: 'p2', quantity: 3, unitCostCents: 500_00 },
+  ]);
+  assert.equal(items.length, 3);
+  assert.equal(items[0].receivedQuantity, 4);
+  assert.equal(items[0].receivedSubtotalCents, 4000_00);
+  assert.equal(items[0].subtotalCents, 10_000_00);
+  assert.equal(items[1].receivedQuantity, 0, 'remito pendiente (0 recibido) es válido');
+  assert.equal(items[2].receivedQuantity, 3, 'por defecto recibe todo');
+
+  assert.throws(
+    () =>
+      normalizePurchaseItems([
+        { productId: 'p1', quantity: 5, receivedQuantity: 6, unitCostCents: 100 },
+      ]),
+    /no puede superar/,
+  );
+  assert.throws(
+    () =>
+      normalizePurchaseItems([
+        { productId: 'p1', quantity: 5, receivedQuantity: -1, unitCostCents: 100 },
+      ]),
+    /no puede ser negativa/,
+  );
+});

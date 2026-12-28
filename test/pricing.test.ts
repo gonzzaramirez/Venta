@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import {
   applyRounding,
   computeMarginPercent,
+  computePackSaleFromMargin,
   computeSaleFromMargin,
   previewBulkPriceChange,
+  previewPackBulkPriceChange,
   resolvePricingRule,
 } from '../lib/pricing';
 
@@ -60,4 +62,40 @@ test('resolvePricingRule prioritizes supplier over category over all', () => {
   assert.equal(resolvePricingRule({ categoryId: 'cat-1' }, ['sup-1'], rules)?.id, 'sup');
   assert.equal(resolvePricingRule({ categoryId: 'cat-1' }, [], rules)?.id, 'cat');
   assert.equal(resolvePricingRule({ categoryId: 'other' }, [], rules)?.id, 'all');
+});
+
+test('previewPackBulkPriceChange scales packs on sale increases and keeps them on cost-only absorb', () => {
+  const packs = [
+    { id: 'pack-1', productId: 'p1', unitsPerPack: 6, salePriceCents: 800_000 },
+  ];
+  const saleUp = previewPackBulkPriceChange(packs, {
+    target: 'sale',
+    percent: 20,
+    keepMargin: false,
+    roundingMode: 'unit',
+  });
+  assert.equal(saleUp.length, 1);
+  assert.equal(saleUp[0].newSaleCents, 960_000);
+
+  const keepCost = previewPackBulkPriceChange(packs, {
+    target: 'cost',
+    percent: 10,
+    keepMargin: true,
+    roundingMode: 'unit',
+  });
+  assert.equal(keepCost.length, 1);
+  assert.equal(keepCost[0].newSaleCents, 880_000);
+
+  const absorb = previewPackBulkPriceChange(packs, {
+    target: 'cost',
+    percent: 10,
+    keepMargin: false,
+    roundingMode: 'unit',
+  });
+  assert.equal(absorb.length, 0, 'absorber costo no modifica packs');
+});
+
+test('computePackSaleFromMargin aplica ganancia sobre el costo de todas las unidades del pack', () => {
+  // Costo base $1.000, pack x6 cuesta $6.000 -> con 50% de ganancia el pack sale $9.000.
+  assert.equal(computePackSaleFromMargin(100_000, 6, 50, 'unit'), 900_000);
 });
