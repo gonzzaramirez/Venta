@@ -354,16 +354,31 @@ function GroupRows({
               <td className="nums px-3 py-2 text-right font-medium text-ink">
                 {formatARS(sale.totalCents)}
               </td>
-              <td className="px-3 py-2 text-right">
-                <Link
-                  aria-label={`Ver o reimprimir ticket de venta ${sale.number}`}
-                  className={buttonVariants({ size: 'xs', variant: 'outline' })}
-                  href={`/ventas/${sale.id}/ticket`}
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <Printer className="size-3.5" />
-                  Ticket
-                </Link>
+              <td className="px-3 py-2">
+                <div className="flex items-center justify-end gap-1.5">
+                  <Link
+                    aria-label={`Ver o reimprimir ticket de venta ${sale.number}`}
+                    className={buttonVariants({ size: 'xs', variant: 'outline' })}
+                    href={`/ventas/${sale.id}/ticket`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <Printer className="size-3.5" />
+                    Ticket
+                  </Link>
+                  {!sale.invoice && sale.status !== 'cancelled' && canInvoice && fiscal ? (
+                    <span onClick={(event) => event.stopPropagation()}>
+                      <InvoiceSaleButton
+                        emitterTaxCondition={fiscal.emitterTaxCondition}
+                        label="Facturar"
+                        saleId={sale.id}
+                        saleNumber={sale.number}
+                        size="xs"
+                        totalCents={sale.totalCents}
+                        variant="outline"
+                      />
+                    </span>
+                  ) : null}
+                </div>
               </td>
             </tr>
             {expanded ? (
