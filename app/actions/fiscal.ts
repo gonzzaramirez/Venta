@@ -162,32 +162,93 @@ export async function issueInvoiceAction(formData: FormData): Promise<ActionResu
   }
 }
 
-export async function issueCreditNoteAction(formData: FormData) {
-  const ctx = await requireActionContext('sales:cancel');
-  const invoiceId = String(formData.get('invoiceId') ?? '').trim();
-  const reason = String(formData.get('reason') ?? '').trim() || 'Anulación de comprobante';
-  if (!invoiceId) throw new Error('Comprobante inválido');
+export async function issueCreditNoteAction(formData: FormData): Promise<ActionResult> {
+  try {
+    const ctx = await requireActionContext('sales:cancel');
+    const invoiceId = String(formData.get('invoiceId') ?? '').trim();
+    const reason = String(formData.get('reason') ?? '').trim() || 'Anulación de comprobante';
+    if (!invoiceId) throw new Error('Comprobante inválido');
 
-  await issueCreditNoteForInvoice({
-    tenantId: ctx.tenantId,
-    userId: ctx.user.id,
-    invoiceId,
-    reason,
-  });
+    const creditNote = await issueCreditNoteForInvoice({
+      tenantId: ctx.tenantId,
+      userId: ctx.user.id,
+      invoiceId,
+      reason,
+    });
 
-  revalidatePath('/facturacion');
+    revalidatePath('/facturacion');
+    revalidatePath('/ventas/historial');
+    revalidatePath(`/ventas/${creditNote.saleId}/ticket`);
+
+    const voucherLabel = `${INVOICE_TYPE_LABELS[creditNote.invoiceType as InvoiceType] ?? 'Nota de crédito'} ${formatInvoiceNumber(creditNote.pointOfSale, creditNote.number)}`;
+    if (creditNote.status !== 'issued') {
+      return {
+        ok: false,
+        title: 'Nota de crédito pendiente de emisión',
+        description:
+          creditNote.errorMessage ??
+          `${voucherLabel} quedó en cola para reintentar desde Facturación.`,
+      };
+    }
+    return {
+      ok: true,
+      title: `${voucherLabel} emitida`,
+      description: creditNote.cae ? `CAE ${creditNote.cae}` : undefined,
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      ok: false,
+      title: 'No se pudo emitir la nota de crédito',
+      description: userFacingErrorMessage(
+        error,
+        'No se pudo emitir la nota de crédito contra ARCA.',
+      ),
+    };
+  }
 }
 
-export async function retryInvoiceAction(formData: FormData) {
-  const ctx = await requireActionContext('reports:view');
-  const invoiceId = String(formData.get('invoiceId') ?? '').trim();
-  if (!invoiceId) throw new Error('Comprobante inválido');
+export async function retryInvoiceAction(formData: FormData): Promise<ActionResult> {
+  try {
+    const ctx = await requireActionContext('reports:view');
+    const invoiceId = String(formData.get('invoiceId') ?? '').trim();
+    if (!invoiceId) throw new Error('Comprobante inválido');
 
-  await retryPendingInvoice({
-    tenantId: ctx.tenantId,
-    userId: ctx.user.id,
-    invoiceId,
-  });
+    const invoice = await retryPendingInvoice({
+      tenantId: ctx.tenantId,
+      userId: ctx.user.id,
+      invoiceId,
+    });
 
-  revalidatePath('/facturacion');
+    revalidatePath('/facturacion');
+    revalidatePath('/ventas/historial');
+    revalidatePath(`/ventas/${invoice.saleId}/ticket`);
+    revalidatePath('/ventas');
+    revalidatePath('/');
+
+    const voucherLabel = `${INVOICE_TYPE_LABELS[invoice.invoiceType as InvoiceType] ?? 'Comprobante'} ${formatInvoiceNumber(invoice.pointOfSale, invoice.number)}`;
+    if (invoice.status !== 'issued') {
+      return {
+        ok: false,
+        title: 'El comprobante sigue pendiente de emisión',
+        description:
+          invoice.errorMessage ?? 'ARCA no autorizó el comprobante. Revisá el detalle en la tabla.',
+      };
+    }
+    return {
+      ok: true,
+      title: `${voucherLabel} emitida`,
+      description: invoice.cae ? `CAE ${invoice.cae}` : undefined,
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      ok: false,
+      title: 'No se pudo reintentar la emisión',
+      description: userFacingErrorMessage(
+        error,
+        'No se pudo reintentar el comprobante contra ARCA.',
+      ),
+    };
+  }
 }

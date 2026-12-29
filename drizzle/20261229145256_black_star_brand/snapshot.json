@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "18269e77-9d81-43ba-9ce6-01fd4aaa6528",
+  "prevIds": [
+    "bcfd8419-4d39-42fe-ae3b-dc09abe7f49f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "invoices",
+        "condicion_iva_receptor_id"
+      ],
+      "writes": [
+        "s|col|public.invoices.condicion_iva_receptor_id",
+        "n|col|public.invoices.condicion_iva_receptor_id",
+        "e|col|public.invoices.condicion_iva_receptor_id"
+      ],
+      "reads": [
+        "n|tbl|public.invoices",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invoices",
+        "name": "condicion_iva_receptor_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "5",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

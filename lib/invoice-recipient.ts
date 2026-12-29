@@ -51,6 +51,27 @@ export const DOC_TYPE_CUIT = 80;
 export const DOC_TYPE_DNI = 96;
 export const DOC_TYPE_UNIDENTIFIED = 99;
 
+/**
+ * Código `CondicionIVAReceptorId` de WSFEv1 (RG 5616), obligatorio desde el 01/12/2026.
+ * - 1: IVA Responsable Inscripto
+ * - 4: IVA Sujeto Exento
+ * - 5: Consumidor Final
+ * - 6: Responsable Monotributo
+ */
+export function condicionIvaReceptorIdFor(taxCondition: TaxCondition): number {
+  switch (taxCondition) {
+    case 'responsable_inscripto':
+      return 1;
+    case 'exento':
+      return 4;
+    case 'monotributo':
+      return 6;
+    case 'consumidor_final':
+    default:
+      return 5;
+  }
+}
+
 /** Deriva el código de tipo de documento AFIP a partir de la cantidad de dígitos. */
 export function deriveInvoiceDocType(docNumber: string | null | undefined): number {
   const digits = String(docNumber ?? '').replace(/\D/g, '');

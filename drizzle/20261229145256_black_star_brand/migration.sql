@@ -1,0 +1,1 @@
+ALTER TABLE "invoices" ADD COLUMN "condicion_iva_receptor_id" integer DEFAULT 5 NOT NULL;

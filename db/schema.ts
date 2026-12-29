@@ -524,6 +524,7 @@ export const invoices = pgTable.withRLS(
     customerDocType: integer('customer_doc_type').notNull().default(99),
     customerDocNumber: varchar('customer_doc_number', { length: 20 }),
     customerName: text('customer_name'),
+    condicionIvaReceptorId: integer('condicion_iva_receptor_id').notNull().default(5),
     qrPayload: text('qr_payload'),
     creditNoteOfInvoiceId: uuid('credit_note_of_invoice_id'),
     errorMessage: text('error_message'),

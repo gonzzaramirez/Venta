@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import { withTenant } from '@/db';
+import { db, withTenant } from '@/db';
 import { auditLog, fiscalConfigs, invoiceSequences, invoices, sales } from '@/db/schema';
 import {
   buildAfipQrUrl,
@@ -11,15 +11,28 @@ import {
   type InvoiceType,
   type TaxCondition,
 } from '@/lib/arca-rules';
+import {
+  authorizeVoucherWithAfip,
+  getLastVoucherFromAfip,
+  requestWsaaTicket,
+  type ArcaApiEnvironment,
+  type WsaaTicket,
+} from '@/lib/arca-ws';
 import { decryptSecret } from '@/lib/crypto';
 import { argentinaDateKey, argentinaEndOfDay, shiftDateKey } from '@/lib/format';
-import { parseInvoiceRecipient } from '@/lib/invoice-recipient';
+import { condicionIvaReceptorIdFor, parseInvoiceRecipient } from '@/lib/invoice-recipient';
 
 export type RecipientFiscalData = {
   taxCondition?: TaxCondition;
   docNumber?: string | null;
   name?: string | null;
 };
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type FiscalConfigRow = typeof fiscalConfigs.$inferSelect;
+type InvoiceRow = typeof invoices.$inferSelect;
+
+const WSAA_EXPIRY_MARGIN_MS = 2 * 60 * 1000;
 
 function generateSimulatedCae(seed: string): { cae: string; caeExpiresAt: Date } {
   const hash = createHash('sha256').update(seed).digest('hex');
@@ -29,76 +42,295 @@ function generateSimulatedCae(seed: string): { cae: string; caeExpiresAt: Date }
   return { cae: digits, caeExpiresAt: expires };
 }
 
-/**
- * Authorizes a voucher against ARCA/AFIP.
- * - simulation: generates a deterministic 14-digit CAE + valid AFIP QR locally.
- * - homologacion / produccion: validates encrypted certificate & key; queues as pending_retry
- *   if credentials are missing or ARCA WSFEv1 is unreachable so checkout is never blocked.
- */
-async function authorizeWithArca(params: {
-  environment: 'simulation' | 'homologacion' | 'produccion';
-  cuit: string;
-  pointOfSale: number;
-  cbteTipo: number;
-  number: number;
-  totalCents: number;
-  certPemEncrypted: string | null;
-  privateKeyEncrypted: string | null;
-}): Promise<
-  | { ok: true; cae: string; caeExpiresAt: Date }
-  | { ok: false; error: string }
-> {
-  if (params.environment === 'simulation') {
-    const sim = generateSimulatedCae(
-      `${params.cuit}:${params.pointOfSale}:${params.cbteTipo}:${params.number}:${params.totalCents}`,
-    );
-    return { ok: true, ...sim };
+function apiEnvironment(environment: FiscalConfigRow['environment']): ArcaApiEnvironment {
+  return environment === 'produccion' ? 'produccion' : 'homologacion';
+}
+
+async function lockArcaInTx(tx: Tx, tenantId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${tenantId}:arca`}))`);
+}
+
+/** Reserva el próximo número en la secuencia local (usado en simulación o como provisional). */
+async function reserveLocalNumberInTx(
+  tx: Tx,
+  tenantId: string,
+  pointOfSale: number,
+  cbteTipo: number,
+): Promise<number> {
+  const [seq] = await tx
+    .select()
+    .from(invoiceSequences)
+    .where(
+      and(
+        eq(invoiceSequences.tenantId, tenantId),
+        eq(invoiceSequences.pointOfSale, pointOfSale),
+        eq(invoiceSequences.cbteTipo, cbteTipo),
+      ),
+    )
+    .for('update')
+    .limit(1);
+
+  if (seq) {
+    await tx
+      .update(invoiceSequences)
+      .set({ nextNumber: seq.nextNumber + 1, updatedAt: new Date() })
+      .where(
+        and(
+          eq(invoiceSequences.tenantId, tenantId),
+          eq(invoiceSequences.pointOfSale, pointOfSale),
+          eq(invoiceSequences.cbteTipo, cbteTipo),
+        ),
+      );
+    return seq.nextNumber;
   }
 
-  if (!params.certPemEncrypted || !params.privateKeyEncrypted) {
+  await tx.insert(invoiceSequences).values({
+    tenantId,
+    pointOfSale,
+    cbteTipo,
+    nextNumber: 2,
+  });
+  return 1;
+}
+
+/** Deja la secuencia local alineada con el próximo número que se va a usar contra AFIP. */
+async function syncInvoiceSequenceInTx(
+  tx: Tx,
+  tenantId: string,
+  pointOfSale: number,
+  cbteTipo: number,
+  nextNumber: number,
+) {
+  await tx
+    .insert(invoiceSequences)
+    .values({ tenantId, pointOfSale, cbteTipo, nextNumber })
+    .onConflictDoUpdate({
+      target: [invoiceSequences.tenantId, invoiceSequences.pointOfSale, invoiceSequences.cbteTipo],
+      set: { nextNumber, updatedAt: new Date() },
+    });
+}
+
+/**
+ * Obtiene un Ticket de Acceso (TA) válido para `wsfe`: reutiliza el cacheado en `fiscal_configs`
+ * y, si venció o no existe, lo pide al WSAA firmando el TRA con el certificado y clave del comercio.
+ */
+async function getWsaaTicketInTx(tx: Tx, config: FiscalConfigRow): Promise<WsaaTicket> {
+  const now = Date.now();
+  if (
+    config.wsaaToken &&
+    config.wsaaSign &&
+    config.wsaaExpiresAt &&
+    new Date(config.wsaaExpiresAt).getTime() > now + WSAA_EXPIRY_MARGIN_MS
+  ) {
     return {
-      ok: false,
-      error: `Falta cargar el certificado X.509 y la clave privada de ARCA (${params.environment}).`,
+      token: config.wsaaToken,
+      sign: config.wsaaSign,
+      expiresAt: new Date(config.wsaaExpiresAt),
     };
   }
 
-  try {
-    const cert = decryptSecret(params.certPemEncrypted);
-    const key = decryptSecret(params.privateKeyEncrypted);
-    if (!cert.includes('BEGIN CERTIFICATE') || !key.includes('PRIVATE KEY')) {
-      return { ok: false, error: 'El certificado PEM o la clave privada tienen formato inválido.' };
-    }
-
-    // Real WSAA + WSFEv1 SOAP endpoint URLs (ready for live PKCS#7 CMS signing).
-    const wsaaUrl =
-      params.environment === 'produccion'
-        ? 'https://wsaa.afip.gov.ar/ws/services/LoginCms'
-        : 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms';
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    const probe = await fetch(wsaaUrl, { method: 'HEAD', signal: controller.signal }).catch(
-      () => null,
+  if (!config.certPemEncrypted || !config.privateKeyEncrypted) {
+    throw new Error(
+      'Falta cargar el certificado X.509 y la clave privada de ARCA en /facturacion.',
     );
-    clearTimeout(timeout);
+  }
 
-    if (!probe) {
-      return {
+  const certPem = decryptSecret(config.certPemEncrypted);
+  const privateKeyPem = decryptSecret(config.privateKeyEncrypted);
+  if (!certPem.includes('BEGIN CERTIFICATE') || !privateKeyPem.includes('PRIVATE KEY')) {
+    throw new Error('El certificado PEM o la clave privada cargados tienen un formato inválido.');
+  }
+
+  const ticket = await requestWsaaTicket({
+    environment: apiEnvironment(config.environment),
+    certPem,
+    privateKeyPem,
+  });
+
+  await tx
+    .update(fiscalConfigs)
+    .set({
+      wsaaToken: ticket.token,
+      wsaaSign: ticket.sign,
+      wsaaExpiresAt: ticket.expiresAt,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(eq(fiscalConfigs.tenantId, config.tenantId), eq(fiscalConfigs.id, config.id)),
+    );
+
+  return ticket;
+}
+
+function buildQrPendant(
+  input: {
+    issuedAt: Date;
+    cuit: string;
+    pointOfSale: number;
+    cbteTipo: number;
+    number: number;
+    totalCents: number;
+    customerDocType: number;
+    customerDocNumber: string | null;
+  },
+  cae: string,
+): string {
+  return buildAfipQrUrl({
+    issuedAt: input.issuedAt,
+    emitterCuit: input.cuit,
+    pointOfSale: input.pointOfSale,
+    cbteTipo: input.cbteTipo,
+    number: input.number,
+    totalCents: input.totalCents,
+    customerDocType: input.customerDocType,
+    customerDocNumber: input.customerDocNumber,
+    cae,
+  });
+}
+
+type AuthorizationOutcome =
+  | { ok: true; cae: string; caeExpiresAt: Date }
+  | { ok: false; error: string };
+
+/**
+ * Reintenta emitir un comprobante que quedó pendiente (nunca obtuvo CAE).
+ * En entornos reales re-sincroniza PV y número con `FECompUltimoAutorizado` antes de pedir el CAE.
+ */
+async function emitPendingInvoiceInTx(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  config: FiscalConfigRow,
+  inv: InvoiceRow,
+): Promise<InvoiceRow> {
+  if (inv.status === 'issued') return inv;
+  const now = new Date();
+  let authResult: AuthorizationOutcome;
+  let pointOfSale = inv.pointOfSale;
+  let number = inv.number;
+  let condicionIvaReceptorId = inv.condicionIvaReceptorId;
+  let associatedInvoice: { cbteTipo: number; pointOfSale: number; number: number } | null = null;
+
+  if (config.environment === 'simulation') {
+    authResult = {
+      ok: true,
+      ...generateSimulatedCae(
+        `${config.cuit}:${pointOfSale}:${inv.cbteTipo}:${number}:${inv.totalCents}`,
+      ),
+    };
+  } else {
+    try {
+      const ticket = await getWsaaTicketInTx(tx, config);
+      const env = apiEnvironment(config.environment);
+
+      if (inv.creditNoteOfInvoiceId) {
+        const [original] = await tx
+          .select()
+          .from(invoices)
+          .where(
+            and(eq(invoices.id, inv.creditNoteOfInvoiceId), eq(invoices.tenantId, tenantId)),
+          )
+          .limit(1);
+        if (!original) {
+          throw new Error('No se encontró el comprobante original de la nota de crédito.');
+        }
+        associatedInvoice = {
+          cbteTipo: original.cbteTipo,
+          pointOfSale: original.pointOfSale,
+          number: original.number,
+        };
+        pointOfSale = original.pointOfSale;
+        condicionIvaReceptorId = original.condicionIvaReceptorId;
+      } else {
+        pointOfSale = config.pointOfSale;
+      }
+
+      const last = await getLastVoucherFromAfip({
+        environment: env,
+        ticket,
+        cuit: config.cuit,
+        pointOfSale,
+        cbteTipo: inv.cbteTipo,
+      });
+      number = last + 1;
+      await syncInvoiceSequenceInTx(tx, tenantId, pointOfSale, inv.cbteTipo, number + 1);
+
+      authResult = await authorizeVoucherWithAfip({
+        environment: env,
+        ticket,
+        cuit: config.cuit,
+        pointOfSale,
+        cbteTipo: inv.cbteTipo,
+        invoiceType: inv.invoiceType as InvoiceType,
+        number,
+        date: now,
+        totalCents: inv.totalCents,
+        netCents: inv.netCents,
+        vatCents: inv.vatCents,
+        customerDocType: inv.customerDocType,
+        customerDocNumber: inv.customerDocNumber,
+        condicionIvaReceptorId,
+        associatedInvoice,
+      });
+    } catch (error) {
+      authResult = {
         ok: false,
-        error: `No se pudo contactar ARCA (${params.environment}). Quedó en cola para reintentar.`,
+        error: error instanceof Error ? error.message : 'No se pudo emitir con ARCA.',
       };
     }
-
-    return {
-      ok: false,
-      error: `ARCA ${params.environment} accesible (${wsaaUrl}): configurá el firmador CMS/WSFEv1 para emitir CAE real o usá modo Simulación para pruebas.`,
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : 'Error al conectar con ARCA.',
-    };
   }
+
+  const qrPayload = authResult.ok
+    ? buildQrPendant(
+        {
+          issuedAt: now,
+          cuit: config.cuit,
+          pointOfSale,
+          cbteTipo: inv.cbteTipo,
+          number,
+          totalCents: inv.totalCents,
+          customerDocType: inv.customerDocType,
+          customerDocNumber: inv.customerDocNumber,
+        },
+        authResult.cae,
+      )
+    : null;
+
+  const [updated] = await tx
+    .update(invoices)
+    .set({
+      pointOfSale,
+      number,
+      cae: authResult.ok ? authResult.cae : null,
+      caeExpiresAt: authResult.ok ? authResult.caeExpiresAt : null,
+      status: authResult.ok ? 'issued' : 'pending_retry',
+      qrPayload,
+      condicionIvaReceptorId,
+      errorMessage: authResult.ok ? null : authResult.error,
+      attempts: inv.attempts + 1,
+      issuedAt: authResult.ok ? now : null,
+    })
+    .where(and(eq(invoices.id, inv.id), eq(invoices.tenantId, tenantId)))
+    .returning();
+
+  await tx.insert(auditLog).values({
+    tenantId,
+    userId,
+    action: authResult.ok ? 'invoice.retried_ok' : 'invoice.retried_failed',
+    entity: 'invoice',
+    entityId: inv.id,
+    metadata: {
+      attempts: updated.attempts,
+      status: updated.status,
+      voucher: `${inv.invoiceType} ${formatInvoiceNumber(pointOfSale, number)}`,
+      cae: updated.cae,
+      error: authResult.ok ? undefined : authResult.error,
+      pointOfSaleChanged: pointOfSale !== inv.pointOfSale,
+      renumbered: number !== inv.number,
+    },
+  });
+
+  return updated;
 }
 
 export async function issueInvoiceForSale(input: {
@@ -110,7 +342,7 @@ export async function issueInvoiceForSale(input: {
   const { tenantId, userId, saleId, recipient } = input;
 
   return withTenant(tenantId, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${tenantId}:arca`}))`);
+    await lockArcaInTx(tx, tenantId);
 
     const [config] = await tx
       .select()
@@ -129,7 +361,7 @@ export async function issueInvoiceForSale(input: {
     if (!sale) throw new Error('Venta no encontrada');
     if (sale.status === 'cancelled') throw new Error('No se puede facturar una venta anulada');
 
-    // Return existing invoice if already issued for this sale.
+    // Si ya existe comprobante para la venta: si está emitido se devuelve; si quedó pendiente se reintenta.
     const [existing] = await tx
       .select()
       .from(invoices)
@@ -140,8 +372,12 @@ export async function issueInvoiceForSale(input: {
           sql`${invoices.creditNoteOfInvoiceId} is null`,
         ),
       )
+      .for('update')
       .limit(1);
-    if (existing) return existing;
+    if (existing) {
+      if (existing.status === 'issued') return existing;
+      return emitPendingInvoiceInTx(tx, tenantId, userId, config, existing);
+    }
 
     const parsedRecipient = parseInvoiceRecipient({
       taxCondition: recipient?.taxCondition ?? 'consumidor_final',
@@ -153,70 +389,76 @@ export async function issueInvoiceForSale(input: {
       parsedRecipient.taxCondition,
     );
     const { netCents, vatCents } = splitVatFromTotal(sale.totalCents, invoiceType);
-
-    // Reserve next sequential voucher number for (tenant, pointOfSale, cbteTipo).
-    const [seq] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(
-          eq(invoiceSequences.tenantId, tenantId),
-          eq(invoiceSequences.pointOfSale, config.pointOfSale),
-          eq(invoiceSequences.cbteTipo, cbteTipo),
-        ),
-      )
-      .for('update')
-      .limit(1);
-
-    let nextNumber = 1;
-    if (seq) {
-      nextNumber = seq.nextNumber;
-      await tx
-        .update(invoiceSequences)
-        .set({ nextNumber: nextNumber + 1, updatedAt: new Date() })
-        .where(
-          and(
-            eq(invoiceSequences.tenantId, tenantId),
-            eq(invoiceSequences.pointOfSale, config.pointOfSale),
-            eq(invoiceSequences.cbteTipo, cbteTipo),
-          ),
-        );
-    } else {
-      await tx.insert(invoiceSequences).values({
-        tenantId,
-        pointOfSale: config.pointOfSale,
-        cbteTipo,
-        nextNumber: 2,
-      });
-    }
-
-    const authResult = await authorizeWithArca({
-      environment: config.environment,
-      cuit: config.cuit,
-      pointOfSale: config.pointOfSale,
-      cbteTipo,
-      number: nextNumber,
-      totalCents: sale.totalCents,
-      certPemEncrypted: config.certPemEncrypted,
-      privateKeyEncrypted: config.privateKeyEncrypted,
-    });
+    const condicionIvaReceptorId = condicionIvaReceptorIdFor(parsedRecipient.taxCondition);
 
     const now = new Date();
-    const customerDocNumber = parsedRecipient.docNumber;
-    const customerDocType = parsedRecipient.docType;
+    let nextNumber: number;
+    let authResult: AuthorizationOutcome;
 
-    const qrPayload = authResult.ok
-      ? buildAfipQrUrl({
-          issuedAt: now,
-          emitterCuit: config.cuit,
+    if (config.environment === 'simulation') {
+      nextNumber = await reserveLocalNumberInTx(tx, tenantId, config.pointOfSale, cbteTipo);
+      authResult = {
+        ok: true,
+        ...generateSimulatedCae(
+          `${config.cuit}:${config.pointOfSale}:${cbteTipo}:${nextNumber}:${sale.totalCents}`,
+        ),
+      };
+    } else {
+      try {
+        const ticket = await getWsaaTicketInTx(tx, config);
+        const env = apiEnvironment(config.environment);
+        const last = await getLastVoucherFromAfip({
+          environment: env,
+          ticket,
+          cuit: config.cuit,
           pointOfSale: config.pointOfSale,
           cbteTipo,
+        });
+        nextNumber = last + 1;
+        await syncInvoiceSequenceInTx(tx, tenantId, config.pointOfSale, cbteTipo, nextNumber + 1);
+
+        authResult = await authorizeVoucherWithAfip({
+          environment: env,
+          ticket,
+          cuit: config.cuit,
+          pointOfSale: config.pointOfSale,
+          cbteTipo,
+          invoiceType,
           number: nextNumber,
+          date: now,
           totalCents: sale.totalCents,
-          customerDocType,
-          customerDocNumber,
-          cae: authResult.cae,
-        })
+          netCents,
+          vatCents,
+          customerDocType: parsedRecipient.docType,
+          customerDocNumber: parsedRecipient.docNumber,
+          condicionIvaReceptorId,
+          associatedInvoice: null,
+        });
+      } catch (error) {
+        // No se pudo obtener TA o el último número: se guarda como pendiente con número provisional.
+        nextNumber = await reserveLocalNumberInTx(tx, tenantId, config.pointOfSale, cbteTipo);
+        authResult = {
+          ok: false,
+          error:
+            error instanceof Error ? error.message : 'No se pudo conectar con ARCA.',
+        };
+      }
+    }
+
+    const qrPayload = authResult.ok
+      ? buildQrPendant(
+          {
+            issuedAt: now,
+            cuit: config.cuit,
+            pointOfSale: config.pointOfSale,
+            cbteTipo,
+            number: nextNumber,
+            totalCents: sale.totalCents,
+            customerDocType: parsedRecipient.docType,
+            customerDocNumber: parsedRecipient.docNumber,
+          },
+          authResult.cae,
+        )
       : null;
 
     const [created] = await tx
@@ -234,11 +476,12 @@ export async function issueInvoiceForSale(input: {
         totalCents: sale.totalCents,
         netCents,
         vatCents,
-        customerDocType,
-        customerDocNumber,
+        customerDocType: parsedRecipient.docType,
+        customerDocNumber: parsedRecipient.docNumber,
         customerName:
           parsedRecipient.name ??
           (parsedRecipient.taxCondition === 'consumidor_final' ? 'Consumidor Final' : null),
+        condicionIvaReceptorId,
         qrPayload,
         errorMessage: authResult.ok ? null : authResult.error,
         attempts: 1,
@@ -257,6 +500,7 @@ export async function issueInvoiceForSale(input: {
         voucher: `${invoiceType} ${formatInvoiceNumber(config.pointOfSale, nextNumber)}`,
         cae: created.cae,
         status: created.status,
+        error: authResult.ok ? undefined : authResult.error,
       },
     });
 
@@ -275,7 +519,7 @@ export async function issueCreditNoteForInvoice(input: {
   if (!reason) throw new Error('Indicá el motivo de la nota de crédito');
 
   return withTenant(tenantId, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${tenantId}:arca`}))`);
+    await lockArcaInTx(tx, tenantId);
 
     const [config] = await tx
       .select()
@@ -304,69 +548,92 @@ export async function issueCreditNoteForInvoice(input: {
         and(eq(invoices.tenantId, tenantId), eq(invoices.creditNoteOfInvoiceId, original.id)),
       )
       .limit(1);
-    if (existingNc) return existingNc;
-
-    const { invoiceType, cbteTipo } = resolveCreditNoteType(original.invoiceType as InvoiceType);
-
-    const [seq] = await tx
-      .select()
-      .from(invoiceSequences)
-      .where(
-        and(
-          eq(invoiceSequences.tenantId, tenantId),
-          eq(invoiceSequences.pointOfSale, original.pointOfSale),
-          eq(invoiceSequences.cbteTipo, cbteTipo),
-        ),
-      )
-      .for('update')
-      .limit(1);
-
-    let nextNumber = 1;
-    if (seq) {
-      nextNumber = seq.nextNumber;
-      await tx
-        .update(invoiceSequences)
-        .set({ nextNumber: nextNumber + 1, updatedAt: new Date() })
-        .where(
-          and(
-            eq(invoiceSequences.tenantId, tenantId),
-            eq(invoiceSequences.pointOfSale, original.pointOfSale),
-            eq(invoiceSequences.cbteTipo, cbteTipo),
-          ),
-        );
-    } else {
-      await tx.insert(invoiceSequences).values({
-        tenantId,
-        pointOfSale: original.pointOfSale,
-        cbteTipo,
-        nextNumber: 2,
-      });
+    if (existingNc) {
+      if (existingNc.status === 'issued') return existingNc;
+      return emitPendingInvoiceInTx(tx, tenantId, userId, config, existingNc);
     }
 
-    const authResult = await authorizeWithArca({
-      environment: config.environment,
-      cuit: config.cuit,
-      pointOfSale: original.pointOfSale,
-      cbteTipo,
-      number: nextNumber,
-      totalCents: original.totalCents,
-      certPemEncrypted: config.certPemEncrypted,
-      privateKeyEncrypted: config.privateKeyEncrypted,
-    });
-
+    const { invoiceType, cbteTipo } = resolveCreditNoteType(original.invoiceType as InvoiceType);
     const now = new Date();
-    const qrPayload = authResult.ok
-      ? buildAfipQrUrl({
-          issuedAt: now,
-          emitterCuit: config.cuit,
+    let nextNumber: number;
+    let authResult: AuthorizationOutcome;
+
+    if (config.environment === 'simulation') {
+      nextNumber = await reserveLocalNumberInTx(
+        tx,
+        tenantId,
+        original.pointOfSale,
+        cbteTipo,
+      );
+      authResult = {
+        ok: true,
+        ...generateSimulatedCae(
+          `${config.cuit}:${original.pointOfSale}:${cbteTipo}:${nextNumber}:${original.totalCents}`,
+        ),
+      };
+    } else {
+      try {
+        const ticket = await getWsaaTicketInTx(tx, config);
+        const env = apiEnvironment(config.environment);
+        const last = await getLastVoucherFromAfip({
+          environment: env,
+          ticket,
+          cuit: config.cuit,
           pointOfSale: original.pointOfSale,
           cbteTipo,
+        });
+        nextNumber = last + 1;
+        await syncInvoiceSequenceInTx(
+          tx,
+          tenantId,
+          original.pointOfSale,
+          cbteTipo,
+          nextNumber + 1,
+        );
+        authResult = await authorizeVoucherWithAfip({
+          environment: env,
+          ticket,
+          cuit: config.cuit,
+          pointOfSale: original.pointOfSale,
+          cbteTipo,
+          invoiceType,
           number: nextNumber,
+          date: now,
           totalCents: original.totalCents,
+          netCents: original.netCents,
+          vatCents: original.vatCents,
           customerDocType: original.customerDocType,
           customerDocNumber: original.customerDocNumber,
-          cae: authResult.cae,
-        })
+          condicionIvaReceptorId: original.condicionIvaReceptorId,
+          associatedInvoice: {
+            cbteTipo: original.cbteTipo,
+            pointOfSale: original.pointOfSale,
+            number: original.number,
+          },
+        });
+      } catch (error) {
+        nextNumber = await reserveLocalNumberInTx(tx, tenantId, original.pointOfSale, cbteTipo);
+        authResult = {
+          ok: false,
+          error: error instanceof Error ? error.message : 'No se pudo conectar con ARCA.',
+        };
+      }
+    }
+
+    const qrPayload = authResult.ok
+      ? buildQrPendant(
+          {
+            issuedAt: now,
+            cuit: config.cuit,
+            pointOfSale: original.pointOfSale,
+            cbteTipo,
+            number: nextNumber,
+            totalCents: original.totalCents,
+            customerDocType: original.customerDocType,
+            customerDocNumber: original.customerDocNumber,
+          },
+          authResult.cae,
+        )
       : null;
 
     const [creditNote] = await tx
@@ -387,6 +654,7 @@ export async function issueCreditNoteForInvoice(input: {
         customerDocType: original.customerDocType,
         customerDocNumber: original.customerDocNumber,
         customerName: original.customerName,
+        condicionIvaReceptorId: original.condicionIvaReceptorId,
         qrPayload,
         creditNoteOfInvoiceId: original.id,
         errorMessage: authResult.ok ? null : authResult.error,
@@ -398,13 +666,16 @@ export async function issueCreditNoteForInvoice(input: {
     await tx.insert(auditLog).values({
       tenantId,
       userId,
-      action: 'invoice.credit_note_issued',
+      action: authResult.ok ? 'invoice.credit_note_issued' : 'invoice.credit_note_queued',
       entity: 'invoice',
       entityId: creditNote.id,
       metadata: {
         originalInvoiceId: original.id,
         voucher: `${invoiceType} ${formatInvoiceNumber(original.pointOfSale, nextNumber)}`,
         reason,
+        cae: creditNote.cae,
+        status: creditNote.status,
+        error: authResult.ok ? undefined : authResult.error,
       },
     });
 
@@ -419,6 +690,7 @@ export async function retryPendingInvoice(input: {
 }) {
   const { tenantId, userId, invoiceId } = input;
   return withTenant(tenantId, async (tx) => {
+    await lockArcaInTx(tx, tenantId);
     const [config] = await tx
       .select()
       .from(fiscalConfigs)
@@ -435,55 +707,6 @@ export async function retryPendingInvoice(input: {
     if (!inv) throw new Error('Comprobante no encontrado');
     if (inv.status === 'issued') return inv;
 
-    const authResult = await authorizeWithArca({
-      environment: config.environment,
-      cuit: config.cuit,
-      pointOfSale: inv.pointOfSale,
-      cbteTipo: inv.cbteTipo,
-      number: inv.number,
-      totalCents: inv.totalCents,
-      certPemEncrypted: config.certPemEncrypted,
-      privateKeyEncrypted: config.privateKeyEncrypted,
-    });
-
-    const now = new Date();
-    const qrPayload = authResult.ok
-      ? buildAfipQrUrl({
-          issuedAt: now,
-          emitterCuit: config.cuit,
-          pointOfSale: inv.pointOfSale,
-          cbteTipo: inv.cbteTipo,
-          number: inv.number,
-          totalCents: inv.totalCents,
-          customerDocType: inv.customerDocType,
-          customerDocNumber: inv.customerDocNumber,
-          cae: authResult.cae,
-        })
-      : null;
-
-    const [updated] = await tx
-      .update(invoices)
-      .set({
-        cae: authResult.ok ? authResult.cae : null,
-        caeExpiresAt: authResult.ok ? authResult.caeExpiresAt : null,
-        status: authResult.ok ? 'issued' : 'pending_retry',
-        qrPayload,
-        errorMessage: authResult.ok ? null : authResult.error,
-        attempts: inv.attempts + 1,
-        issuedAt: authResult.ok ? now : null,
-      })
-      .where(and(eq(invoices.id, inv.id), eq(invoices.tenantId, tenantId)))
-      .returning();
-
-    await tx.insert(auditLog).values({
-      tenantId,
-      userId,
-      action: authResult.ok ? 'invoice.retried_ok' : 'invoice.retried_failed',
-      entity: 'invoice',
-      entityId: inv.id,
-      metadata: { attempts: updated.attempts, status: updated.status },
-    });
-
-    return updated;
+    return emitPendingInvoiceInTx(tx, tenantId, userId, config, inv);
   });
 }

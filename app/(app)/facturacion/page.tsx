@@ -411,7 +411,7 @@ export default async function BillingPage({
                       <TableCell className="text-right">
                         <div className="inline-flex items-center gap-1">
                           {inv.status !== 'issued' ? (
-                            <ActionForm action={retryInvoiceAction} silent>
+                            <ActionForm action={retryInvoiceAction}>
                               <input name="invoiceId" type="hidden" value={inv.id} />
                               <Button size="xs" type="submit" variant="outline">
                                 <RefreshCw className="size-3.5" />
@@ -428,10 +428,7 @@ export default async function BillingPage({
                             </Link>
                           )}
                           {canCredit ? (
-                            <ActionForm
-                              action={issueCreditNoteAction}
-                              silent
-                            >
+                            <ActionForm action={issueCreditNoteAction}>
                               <input name="invoiceId" type="hidden" value={inv.id} />
                               <input name="reason" type="hidden" value="Anulación manual" />
                               <Button size="xs" type="submit" variant="ghost">
