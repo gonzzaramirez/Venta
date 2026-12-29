@@ -36,7 +36,7 @@ export function CreateDialog({
         <Plus />
         {triggerLabel}
       </Button>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="p-5 sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-2xl font-black tracking-[-0.03em]">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

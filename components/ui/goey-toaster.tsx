@@ -31,7 +31,7 @@ const GOOEY_THEME_CSS = `
   background: transparent;
 }
 .gooey-wrapper {
-  font-family: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   color: var(--foreground);
   background: #ffffff;
   border: 1px solid #dfe7d9;

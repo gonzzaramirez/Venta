@@ -178,6 +178,8 @@ export function QuickSale({
       return;
     }
     if (isWeightUnit(product.unit)) {
+      setSearch('');
+      setHighlight(0);
       setWeighing({ product, replace: false });
       return;
     }
@@ -462,6 +464,8 @@ export function QuickSale({
   const closeWeightDialog = (nextOpen: boolean) => {
     if (!nextOpen) {
       setWeighing(null);
+      setSearch('');
+      setHighlight(0);
       focusSearch();
     }
   };
@@ -499,8 +503,9 @@ export function QuickSale({
         focusSearch();
         return;
       }
-      if (/^[1-9]$/.test(event.key) && document.activeElement === searchRef.current && !searching) {
-        const product = favorites[Number(event.key) - 1];
+      // 1-9 sin modificador quedan reservados para el teclado del lector de código de barras.
+      if (event.shiftKey && /^Digit[1-9]$/.test(event.code)) {
+        const product = favorites[Number(event.code.slice(5)) - 1];
         if (product) {
           event.preventDefault();
           add(product);
@@ -553,7 +558,7 @@ export function QuickSale({
         )}
       >
         {/* Columna de búsqueda y productos */}
-        <div className="@container/products flex min-w-0 flex-col gap-3 p-4 md:p-5 @min-[680px]/pos:h-full @min-[680px]/pos:min-h-0 @min-[680px]/pos:overflow-y-auto">
+        <div className="@container/products flex min-w-0 flex-col gap-3 p-4 md:p-5 @min-[680px]/pos:h-full @min-[680px]/pos:min-h-0 @min-[680px]/pos:overflow-y-auto @min-[680px]/pos:[scrollbar-color:var(--line-strong)_transparent] @min-[680px]/pos:[scrollbar-width:thin]">
           <div className="relative">
             <ScanLine className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -567,8 +572,22 @@ export function QuickSale({
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
-                  const product = results[activeIndex];
-                  if (product) add(product);
+                  const query = search.trim().toLowerCase();
+                  if (!query) return;
+                  const exact = products.find(
+                    (product) => product.barcode?.trim().toLowerCase() === query,
+                  );
+                  const product = exact ?? results[activeIndex];
+                  if (product) {
+                    add(product);
+                    return;
+                  }
+                  // Un escaneo sin coincidencia no debe dejar residuos que se peguen al próximo código.
+                  notify('Producto no encontrado', `No hay ningún producto con el código ${search.trim()}.`, 'warning');
+                  setError(`No se encontró ningún producto con "${search.trim()}".`);
+                  setSearch('');
+                  setHighlight(0);
+                  focusSearch();
                 }
                 if (event.key === 'ArrowDown') {
                   event.preventDefault();
@@ -588,7 +607,7 @@ export function QuickSale({
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
             <span className="inline-flex items-center gap-1">
-              <Kbd>1-9</Kbd> favoritos
+              <Kbd>Shift</Kbd>+<Kbd>1-9</Kbd> favoritos
             </span>
             <span className="inline-flex items-center gap-1">
               <Kbd>Enter</Kbd> agregar
@@ -610,11 +629,24 @@ export function QuickSale({
 
           {categoryNames.length > 1 ? (
             <div className="-mx-1 flex flex-wrap gap-1.5 px-1">
-              <CategoryChip active={category === 'all'} onClick={() => setCategory('all')}>
+              <CategoryChip
+                active={category === 'all'}
+                onClick={() => {
+                  setCategory('all');
+                  focusSearch();
+                }}
+              >
                 Todas
               </CategoryChip>
               {categoryNames.map((name) => (
-                <CategoryChip active={category === name} key={name} onClick={() => setCategory(name)}>
+                <CategoryChip
+                  active={category === name}
+                  key={name}
+                  onClick={() => {
+                    setCategory(name);
+                    focusSearch();
+                  }}
+                >
                   {name}
                 </CategoryChip>
               ))}
@@ -724,9 +756,10 @@ export function QuickSale({
 
         {/* Ticket a la derecha (cuando el contenedor tiene >= 680px de ancho) */}
         <aside
-          className="flex w-full min-w-0 flex-col border-t border-line bg-muted/35 p-4 @min-[680px]/pos:h-full @min-[680px]/pos:min-h-0 @min-[680px]/pos:overflow-hidden @min-[680px]/pos:border-t-0 @min-[680px]/pos:border-l"
+          className="flex w-full min-w-0 flex-col border-t border-line bg-muted/35 @min-[680px]/pos:h-full @min-[680px]/pos:min-h-0 @min-[680px]/pos:overflow-hidden @min-[680px]/pos:border-t-0 @min-[680px]/pos:border-l"
           ref={asideRef}
         >
+          <div className="px-4 pt-4 @min-[680px]/pos:flex @min-[680px]/pos:min-h-0 @min-[680px]/pos:flex-1 @min-[680px]/pos:flex-col @min-[680px]/pos:overflow-y-auto @min-[680px]/pos:overscroll-contain @min-[680px]/pos:[scrollbar-color:var(--line-strong)_transparent] @min-[680px]/pos:[scrollbar-width:thin]">
           {lastSale ? (
             <div className="mb-3 shrink-0 rounded-xl border border-forest-ink/20 bg-ok-soft px-3 py-2">
               <div className="flex items-start justify-between gap-2">
@@ -833,7 +866,7 @@ export function QuickSale({
 
           <div
             className={cn(
-              'mt-2 min-h-12 overflow-y-auto pr-0.5 @min-[680px]/pos:flex-1 @min-[680px]/pos:min-h-0',
+              'mt-2 shrink-0 overflow-y-auto pr-0.5 @min-[680px]/pos:overflow-visible',
               variant === 'dialog' ? 'max-h-52 @min-[680px]/pos:max-h-none' : 'max-h-72 @min-[680px]/pos:max-h-none',
             )}
           >
@@ -921,8 +954,8 @@ export function QuickSale({
             )}
           </div>
 
-          {/* Bloque inferior fijo (último hijo de aside): Totales + pago + Cobrar siempre visibles */}
-          <div className="-mx-4 -mb-4 mt-2 shrink-0 border-t border-line bg-card px-4 py-2.5">
+          {/* Totales + pago + avisos (scrollean junto al ticket si la pantalla es baja) */}
+          <div className="-mx-4 mt-3 shrink-0 border-t border-line bg-card px-4 py-2.5">
             <div className="space-y-1.5 text-[12px]">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Subtotal</span>
@@ -1061,9 +1094,13 @@ export function QuickSale({
                 {error}
               </p>
             ) : null}
+          </div>
+          </div>
 
+          {/* Pie fijo: Cobrar siempre visible aunque la pantalla sea baja */}
+          <div className="shrink-0 border-t border-line bg-card px-4 py-2.5">
             <Button
-              className="mt-2.5 h-11 w-full rounded-xl text-[14.5px] font-semibold"
+              className="h-11 w-full rounded-xl text-[14.5px] font-semibold"
               disabled={!canSubmit}
               onClick={submit}
               type="button"

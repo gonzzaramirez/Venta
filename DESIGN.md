@@ -503,7 +503,7 @@ Un punto de venta no es un dashboard de SaaS: es una herramienta que se usa de p
    - Atención / stock bajo `#B26A00` sobre `#FBF1DD`
    - Anulado / faltante de caja `#B3261E` sobre `#FBEAE8`
    - Cuadrado / éxito `#163300` sobre `#E9F7DE`
-4. **Tipografía con voz propia.** Bricolage Grotesque (títulos y cifras), Instrument Sans (UI), Geist Mono (códigos de barras). Números siempre tabulares (`font-variant-numeric`).
+4. **Tipografía con voz propia.** Inter (títulos, cifras y UI) y Geist Mono (códigos de barras). Números siempre tabulares (`font-variant-numeric`).
 5. **Tres niveles de superficie.** Panel blanco con hairline (`1px #E2E7D9`), bloque de datos sin tarjeta, y **un** panel oscuro por pantalla para el dato que manda. Sin sombras salvo overlays.
 6. **El dato manda.** Todo gráfico lleva ejes con valores y unidades; todo KPI lleva comparación; toda tabla lleva total o filtros.
 7. **Automatización silenciosa.** `lib/insights.ts` calcula sugerencias determinísticas (reposición, mejor hora, mix de cobro, productos frenados) sin costo de IA.

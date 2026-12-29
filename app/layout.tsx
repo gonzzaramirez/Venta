@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import { Bricolage_Grotesque, Geist_Mono, Instrument_Sans } from 'next/font/google';
+import { Geist_Mono, Inter } from 'next/font/google';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { GooeyToaster } from '@/components/ui/goey-toaster';
 import './globals.css';
 
-const instrument = Instrument_Sans({ variable: '--font-instrument', subsets: ['latin'], display: 'swap' });
-const bricolage = Bricolage_Grotesque({ variable: '--font-bricolage', subsets: ['latin'], display: 'swap', weight: ['500','600','700','800'] });
+const inter = Inter({ variable: '--font-inter', subsets: ['latin'], display: 'swap' });
 const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'], display: 'swap' });
 
 export const metadata: Metadata = {
@@ -15,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html className={`${instrument.variable} ${bricolage.variable} ${geistMono.variable} h-full antialiased`} lang="es-AR">
+    <html className={`${inter.variable} ${geistMono.variable} h-full antialiased`} lang="es-AR">
       <body className="min-h-full">
         <AnimateUIProvider>
           <GooeyToaster
