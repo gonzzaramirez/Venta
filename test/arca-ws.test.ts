@@ -19,7 +19,7 @@ function baseRequest(overrides: Partial<AfipVoucherRequest> = {}): AfipVoucherRe
   return {
     environment: 'homologacion',
     ticket,
-    cuit: '20420987367',
+    cuit: '20123456789',
     pointOfSale: 3,
     cbteTipo: 11,
     invoiceType: 'C',
@@ -173,7 +173,7 @@ test('authorizeVoucherWithAfip parsea CAE aprobado y vencimiento', async () => {
     capturedBody = String(init?.body ?? '');
     const headers = new Headers(init?.headers);
     capturedContentType = headers.get('content-type') ?? '';
-    const xml = `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><FECAESolicitarResponse xmlns="http://ar.gov.afip.dif.FEV1/"><FECAESolicitarResult><FeCabResp><Cuit>20420987367</Cuit><PtoVta>3</PtoVta><CbteTipo>11</CbteTipo><Resultado>A</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>20270108</CAEFchVto></FECAEDetResponse></FeDetResp></FECAESolicitarResult></FECAESolicitarResponse></soap:Body></soap:Envelope>`;
+    const xml = `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><FECAESolicitarResponse xmlns="http://ar.gov.afip.dif.FEV1/"><FECAESolicitarResult><FeCabResp><Cuit>20123456789</Cuit><PtoVta>3</PtoVta><CbteTipo>11</CbteTipo><Resultado>A</Resultado></FeCabResp><FeDetResp><FECAEDetResponse><Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>20270108</CAEFchVto></FECAEDetResponse></FeDetResp></FECAESolicitarResult></FECAESolicitarResponse></soap:Body></soap:Envelope>`;
     return new Response(xml, { status: 200, headers: { 'content-type': 'application/soap+xml' } });
   }) as typeof fetch;
 
