@@ -22,7 +22,21 @@
 
 # misc
 .DS_Store
+
+# certs & private keys (never commit)
+.certs/
+certs/
+afip-certs/
 *.pem
+*.key
+*.crt
+*.cer
+*.csr
+*.p12
+*.pfx
+*.p8
+*.jks
+*.keystore
 
 # debug
 npm-debug.log*
