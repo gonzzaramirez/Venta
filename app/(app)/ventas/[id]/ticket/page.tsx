@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -6,12 +6,28 @@ import { ArrowLeft, MessageCircle } from 'lucide-react';
 import { AutoPrint } from '@/components/print/auto-print';
 import { PrintButton } from '@/components/print/print-button';
 import { CancelSaleButton } from '@/components/sales/cancel-sale-dialog';
+import { InvoiceSaleButton } from '@/components/sales/invoice-sale-button';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { withTenant } from '@/db';
-import { auditLog, saleItems, salePayments, sales, tenants, users } from '@/db/schema';
+import {
+  auditLog,
+  fiscalConfigs,
+  invoices,
+  saleItems,
+  salePayments,
+  sales,
+  tenants,
+  users,
+} from '@/db/schema';
+import {
+  formatInvoiceNumber,
+  INVOICE_TYPE_LABELS,
+  type InvoiceType,
+  type TaxCondition,
+} from '@/lib/arca-rules';
 import { hasPermission } from '@/lib/permissions';
 import { requirePageContext } from '@/lib/auth-context';
 import { formatARSExact, formatDateTime, formatNumber } from '@/lib/format';
@@ -35,8 +51,10 @@ export default async function SaleTicketPage({
   const tenantId = ctx.tenantId;
   const tz = ctx.timezone;
   const canCancel = hasPermission(ctx.role, 'sales:cancel');
+  const canInvoice = hasPermission(ctx.role, 'sales:create');
+  const canViewInvoices = hasPermission(ctx.role, 'reports:view');
 
-  const [[tenant], [sale], items, payments, auditRows] = await Promise.all([
+  const [[tenant], [sale], items, payments, auditRows, [invoice], [fiscalConfig]] = await Promise.all([
     withTenant(tenantId, (tx) =>
       tx
         .select({
@@ -93,6 +111,26 @@ export default async function SaleTicketPage({
         )
         .limit(1),
     ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select()
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.tenantId, tenantId),
+            eq(invoices.saleId, id),
+            isNull(invoices.creditNoteOfInvoiceId),
+          ),
+        )
+        .limit(1),
+    ),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({ taxCondition: fiscalConfigs.taxCondition })
+        .from(fiscalConfigs)
+        .where(eq(fiscalConfigs.tenantId, tenantId))
+        .limit(1),
+    ),
   ]);
 
   if (!sale) notFound();
@@ -116,6 +154,11 @@ export default async function SaleTicketPage({
     '',
     ...(sale.discountCents > 0 ? [`Descuento: -${formatARSExact(sale.discountCents)}`] : []),
     `*Total: ${formatARSExact(sale.totalCents)}*`,
+    ...(invoice && invoice.status === 'issued'
+      ? [
+          `${INVOICE_TYPE_LABELS[invoice.invoiceType as InvoiceType] ?? 'Factura'} ${formatInvoiceNumber(invoice.pointOfSale, invoice.number)}${invoice.cae ? ` · CAE ${invoice.cae}` : ''}`,
+        ]
+      : []),
     `Pago: ${payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method] ?? p.method} (${formatARSExact(p.amountCents)})`).join(', ')}`,
     ...(cashReceivedMeta !== null && cashReceivedMeta > 0
       ? [`Recibido: ${formatARSExact(cashReceivedMeta)} · Vuelto: ${formatARSExact(changeMeta ?? 0)}`]
@@ -137,6 +180,23 @@ export default async function SaleTicketPage({
           Volver
         </Link>
         <div className="flex flex-wrap items-center gap-2">
+          {invoice && canViewInvoices ? (
+            <Link
+              className={buttonVariants({ size: 'sm', variant: 'outline' })}
+              href={`/facturacion/${invoice.id}`}
+            >
+              Ver factura
+            </Link>
+          ) : null}
+          {!invoice && sale.status !== 'cancelled' && fiscalConfig && canInvoice ? (
+            <InvoiceSaleButton
+              emitterTaxCondition={fiscalConfig.taxCondition as TaxCondition}
+              saleId={sale.id}
+              saleNumber={sale.number}
+              size="sm"
+              totalCents={sale.totalCents}
+            />
+          ) : null}
           {sale.status !== 'cancelled' && canCancel ? (
             <CancelSaleButton
               saleId={sale.id}
@@ -165,9 +225,20 @@ export default async function SaleTicketPage({
             <p className="font-sans text-lg font-black tracking-[-0.03em]">{tenantName}</p>
             {tenant?.address ? <p className="text-muted-foreground">{tenant.address}</p> : null}
             {tenant?.cuit ? <p className="text-muted-foreground">CUIT: {tenant.cuit}</p> : null}
-            <p className="pt-1 text-[11px] uppercase tracking-wider text-muted-foreground">
-              Comprobante no válido como factura
-            </p>
+            {invoice && invoice.status === 'issued' ? (
+              <p className="pt-1 text-[11px] font-semibold uppercase tracking-wider text-forest-ink">
+                {INVOICE_TYPE_LABELS[invoice.invoiceType as InvoiceType] ?? 'Factura'}{' '}
+                {formatInvoiceNumber(invoice.pointOfSale, invoice.number)}
+              </p>
+            ) : invoice ? (
+              <p className="pt-1 text-[11px] font-semibold uppercase tracking-wider text-warn">
+                Factura pendiente de emisión
+              </p>
+            ) : (
+              <p className="pt-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+                Comprobante no válido como factura
+              </p>
+            )}
           </div>
 
           <Separator />
@@ -248,6 +319,42 @@ export default async function SaleTicketPage({
               </>
             ) : null}
           </div>
+
+          {invoice ? (
+            <>
+              <Separator />
+              <div className="space-y-1">
+                <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Factura electrónica
+                </p>
+                <div className="flex justify-between">
+                  <span>{INVOICE_TYPE_LABELS[invoice.invoiceType as InvoiceType] ?? invoice.invoiceType}</span>
+                  <span className="tabular-nums">
+                    {formatInvoiceNumber(invoice.pointOfSale, invoice.number)}
+                  </span>
+                </div>
+                {invoice.cae ? (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>CAE</span>
+                    <span className="tabular-nums">{invoice.cae}</span>
+                  </div>
+                ) : null}
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Receptor</span>
+                  <span className="max-w-[65%] truncate text-right">
+                    {invoice.customerName ?? 'Consumidor Final'}
+                    {invoice.customerDocNumber ? ` · ${invoice.customerDocNumber}` : ''}
+                  </span>
+                </div>
+                {invoice.status !== 'issued' ? (
+                  <p className="rounded border border-warn/40 bg-warn-soft p-2 text-warn">
+                    Comprobante pendiente de emisión
+                    {invoice.errorMessage ? `: ${invoice.errorMessage}` : ''}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          ) : null}
 
           <p className="pt-2 text-center text-[11px] text-muted-foreground">
             ¡Gracias por tu compra!

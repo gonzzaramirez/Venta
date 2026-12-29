@@ -1,13 +1,13 @@
 import { and, desc, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { connection } from 'next/server';
-import { Download, FileCheck2, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Download, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   issueCreditNoteAction,
-  issueInvoiceAction,
   retryInvoiceAction,
   saveFiscalConfig,
 } from '@/app/actions/fiscal';
+import { InvoiceSaleButton } from '@/components/sales/invoice-sale-button';
 import { DateRangeFilter } from '@/components/analytics/date-range-filter';
 import { SelectField } from '@/components/forms/select-field';
 import { TextField } from '@/components/forms/text-field';
@@ -25,6 +25,7 @@ import {
   formatInvoiceNumber,
   INVOICE_TYPE_LABELS,
   type InvoiceType,
+  type TaxCondition,
 } from '@/lib/arca-rules';
 import { requirePageContext } from '@/lib/auth-context';
 import { resolveDateRange } from '@/lib/date-range';
@@ -276,7 +277,8 @@ export default async function BillingPage({
                 orientation="horizontal"
               >
                 <FieldLabel htmlFor="autoIssueOnSale">
-                  Emitir factura automáticamente al cobrar cada venta
+                  Emitir factura automáticamente al cobrar cada venta (sin marcar la casilla en
+                  Ventas)
                 </FieldLabel>
                 <input
                   className="size-4 accent-lime-voltage"
@@ -286,6 +288,11 @@ export default async function BillingPage({
                   type="checkbox"
                 />
               </Field>
+              <p className="text-xs text-muted-foreground">
+                Si lo dejás desactivado, cada venta se puede facturar opcionalmente tildando
+                &ldquo;Facturar esta venta&rdquo; en el mostrador, o después desde el ticket o esta
+                pantalla.
+              </p>
 
               <Button className="w-fit" type="submit">
                 Guardar configuración fiscal
@@ -300,23 +307,23 @@ export default async function BillingPage({
           <CardHeader>
             <CardTitle>Ventas sin facturar</CardTitle>
             <CardDescription>
-              Emití comprobante electrónico a consumidor final con un clic.
+              Emití el comprobante eligiendo la condición y los datos del receptor (por defecto
+              Consumidor Final).
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
               {uninvoicedSales.map((sale) => (
-                <ActionForm
-                  action={issueInvoiceAction}
+                <InvoiceSaleButton
+                  emitterTaxCondition={config.taxCondition as TaxCondition}
                   key={sale.id}
-                  success={{ title: `Comprobante de venta #${sale.number} procesado` }}
-                >
-                  <input name="saleId" type="hidden" value={sale.id} />
-                  <Button size="sm" type="submit" variant="outline">
-                    <FileCheck2 className="size-4" />
-                    Facturar #{sale.number} · {formatARS(sale.totalCents)}
-                  </Button>
-                </ActionForm>
+                  label={`Facturar #${sale.number} · ${formatARS(sale.totalCents)}`}
+                  saleId={sale.id}
+                  saleNumber={sale.number}
+                  size="sm"
+                  totalCents={sale.totalCents}
+                  variant="outline"
+                />
               ))}
             </div>
           </CardContent>

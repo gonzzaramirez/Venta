@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Minus, Plus, Printer, ScanLine, Trash2, X } from 'lucide-react';
-import { createSale } from '@/app/actions/sales';
+import { createSale, type SaleInvoiceResult } from '@/app/actions/sales';
 import { CashMovementButton } from '@/components/cash/cash-movement-dialog';
+import { InvoiceRecipientDialog } from '@/components/sales/invoice-recipient-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,11 @@ import {
 } from '@/components/sales/payment-panel';
 import { WeightDialog } from '@/components/sales/weight-dialog';
 import {
+  formatInvoiceNumber,
+  INVOICE_TYPE_LABELS,
+  type InvoiceType,
+} from '@/lib/arca-rules';
+import {
   centsFromInput,
   formatARS,
   formatQuantity,
@@ -25,6 +31,13 @@ import {
   isWeightUnit,
   methodLabel,
 } from '@/lib/format';
+import {
+  EMPTY_INVOICE_RECIPIENT,
+  formatRecipientSummary,
+  previewInvoiceForRecipient,
+  type InvoiceRecipientDraft,
+  type PosFiscalInfo,
+} from '@/lib/invoice-recipient';
 import { computeChangeCents, type PaymentMethod } from '@/lib/sales-validation';
 import { formatStockQty, getStockStatus } from '@/lib/stock-status';
 import type { PosProduct } from '@/lib/pos';
@@ -38,6 +51,7 @@ type LastSale = {
   number: number;
   totalCents: number;
   changeCents: number;
+  invoice: SaleInvoiceResult;
 };
 
 function available(product: PosProduct) {
@@ -53,11 +67,13 @@ export function QuickSale({
   cashOpen = true,
   onClose,
   variant = 'dialog',
+  fiscal,
 }: {
   products: PosProduct[];
   cashOpen?: boolean;
   onClose?: () => void;
   variant?: 'dialog' | 'page';
+  fiscal?: PosFiscalInfo;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [pageHeight, setPageHeight] = useState<number | null>(null);
@@ -73,6 +89,11 @@ export function QuickSale({
   const [weighing, setWeighing] = useState<{ product: PosProduct; replace: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastSale, setLastSale] = useState<LastSale | null>(null);
+  const [invoiceRequested, setInvoiceRequested] = useState(false);
+  const [invoiceRecipient, setInvoiceRecipient] = useState<InvoiceRecipientDraft>({
+    ...EMPTY_INVOICE_RECIPIENT,
+  });
+  const [recipientDialogOpen, setRecipientDialogOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
   const asideRef = useRef<HTMLElement>(null);
@@ -242,6 +263,8 @@ export function QuickSale({
     setReceived('');
     setSplitEnabled(false);
     setSplitLines([]);
+    setInvoiceRequested(false);
+    setInvoiceRecipient({ ...EMPTY_INVOICE_RECIPIENT });
     clientSaleIdRef.current = null;
     setError(null);
     focusSearch();
@@ -296,6 +319,15 @@ export function QuickSale({
   const cashShortfallCents = receivedCents !== null && missingCents > 0 ? missingCents : 0;
 
   const paymentSummaryLabel = splitEnabled ? 'Pago mixto' : methodLabel(method);
+  const emitterTaxCondition = fiscal?.emitterTaxCondition ?? 'monotributo';
+  const defaultInvoicePreview = previewInvoiceForRecipient(
+    emitterTaxCondition,
+    'consumidor_final',
+  );
+  const selectedInvoicePreview = previewInvoiceForRecipient(
+    emitterTaxCondition,
+    invoiceRecipient.taxCondition,
+  );
 
   const canSubmit =
     cart.length > 0 &&
@@ -358,6 +390,12 @@ export function QuickSale({
     if (receivedCents !== null) {
       formData.set('cashReceived', toMoneyInputString(receivedCents));
     }
+    if (invoiceRequested && fiscal?.configured) {
+      formData.set('invoice', 'true');
+      formData.set('invoiceTaxCondition', invoiceRecipient.taxCondition);
+      formData.set('invoiceDocNumber', invoiceRecipient.docNumber);
+      formData.set('invoiceName', invoiceRecipient.name);
+    }
 
     startTransition(async () => {
       try {
@@ -374,17 +412,29 @@ export function QuickSale({
           number: result.saleNumber,
           totalCents: result.totalCents,
           changeCents: result.changeCents,
+          invoice: result.invoice,
         });
-        notify(
-          `Venta #${result.saleNumber} cobrada`,
-          `${formatARS(result.totalCents)}${result.changeCents > 0 ? ` · Vuelto ${formatARS(result.changeCents)}` : ''}`,
-        );
+        const saleDescription = `${formatARS(result.totalCents)}${result.changeCents > 0 ? ` · Vuelto ${formatARS(result.changeCents)}` : ''}`;
+        if (result.invoice.requested && result.invoice.ok) {
+          const invoiceLabel = `${INVOICE_TYPE_LABELS[result.invoice.invoiceType as InvoiceType] ?? 'Factura'} ${formatInvoiceNumber(result.invoice.pointOfSale ?? 1, result.invoice.number ?? 0)}`;
+          notify(`Venta #${result.saleNumber} cobrada · ${invoiceLabel}`, saleDescription);
+        } else if (result.invoice.requested && !result.invoice.ok) {
+          notify(
+            `Venta #${result.saleNumber} cobrada`,
+            `No se emitió la factura: ${result.invoice.error ?? 'quedó pendiente en Facturación.'}`,
+            'warning',
+          );
+        } else {
+          notify(`Venta #${result.saleNumber} cobrada`, saleDescription);
+        }
 
         setCart([]);
         setDiscount('0');
         setReceived('');
         setSplitEnabled(false);
         setSplitLines([]);
+        setInvoiceRequested(false);
+        setInvoiceRecipient({ ...EMPTY_INVOICE_RECIPIENT });
         clientSaleIdRef.current = null;
         setSearch('');
         setHighlight(0);
@@ -689,6 +739,24 @@ export function QuickSale({
                       Vuelto: {formatARS(lastSale.changeCents)}
                     </p>
                   ) : null}
+                  {lastSale.invoice.requested ? (
+                    lastSale.invoice.ok ? (
+                      <p className="text-[11px] font-medium text-forest-ink">
+                        {INVOICE_TYPE_LABELS[lastSale.invoice.invoiceType as InvoiceType] ??
+                          'Factura'}{' '}
+                        {formatInvoiceNumber(
+                          lastSale.invoice.pointOfSale ?? 1,
+                          lastSale.invoice.number ?? 0,
+                        )}
+                        {lastSale.invoice.cae ? ` · CAE ${lastSale.invoice.cae}` : ''}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] font-medium text-warn">
+                        Factura pendiente:{' '}
+                        {lastSale.invoice.error ?? 'reintentá desde Facturación.'}
+                      </p>
+                    )
+                  ) : null}
                 </div>
                 <button
                   aria-label="Ocultar aviso de última venta"
@@ -716,6 +784,29 @@ export function QuickSale({
                 >
                   Ver ticket
                 </Link>
+                {lastSale.invoice.requested &&
+                lastSale.invoice.ok &&
+                lastSale.invoice.invoiceId &&
+                fiscal?.canViewInvoices ? (
+                  <Link
+                    className={buttonVariants({ size: 'xs', variant: 'outline' })}
+                    href={`/facturacion/${lastSale.invoice.invoiceId}`}
+                    target="_blank"
+                  >
+                    Ver factura
+                  </Link>
+                ) : null}
+                {lastSale.invoice.requested &&
+                !lastSale.invoice.ok &&
+                fiscal?.canViewInvoices ? (
+                  <Link
+                    className={buttonVariants({ size: 'xs', variant: 'outline' })}
+                    href="/facturacion"
+                    target="_blank"
+                  >
+                    Ir a Facturación
+                  </Link>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -884,6 +975,64 @@ export function QuickSale({
               />
             </div>
 
+            {fiscal?.configured && fiscal.emitterTaxCondition ? (
+              fiscal.autoIssueOnSale ? (
+                <p className="mt-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
+                  Facturación automática activa: cada venta emite comprobante.
+                </p>
+              ) : (
+                <div className="mt-2 rounded-lg border border-line bg-surface px-2.5 py-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-ink">
+                      <input
+                        checked={invoiceRequested}
+                        className="size-4 accent-lime-voltage"
+                        id="pos-invoice-requested"
+                        onChange={(event) => setInvoiceRequested(event.target.checked)}
+                        type="checkbox"
+                      />
+                      Facturar esta venta
+                    </label>
+                    {invoiceRequested ? (
+                      <button
+                        className="text-[10.5px] font-medium text-forest-ink underline"
+                        onClick={() => setRecipientDialogOpen(true)}
+                        type="button"
+                      >
+                        Cambiar receptor
+                      </button>
+                    ) : (
+                      <span className="text-[10.5px] text-muted-foreground">
+                        {defaultInvoicePreview.label}
+                      </span>
+                    )}
+                  </div>
+                  {invoiceRequested ? (
+                    <p className="mt-1 pl-6 text-[10.5px] leading-snug text-muted-foreground">
+                      <span className="font-medium text-ink">
+                        {selectedInvoicePreview.label}
+                      </span>{' '}
+                      · {formatRecipientSummary(invoiceRecipient)}
+                    </p>
+                  ) : null}
+                </div>
+              )
+            ) : (
+              <p className="mt-2 text-[10.5px] text-muted-foreground">
+                Facturación sin configurar
+                {fiscal?.canViewInvoices ? (
+                  <>
+                    {' · '}
+                    <Link className="underline" href="/facturacion" target="_blank">
+                      Configurar
+                    </Link>
+                  </>
+                ) : (
+                  '.'
+                )}
+              </p>
+            )}
+
             {discountTooHigh ? (
               <p className="mt-2 rounded-lg bg-danger-soft px-2.5 py-1.5 text-[11.5px] text-danger">
                 El descuento no puede superar el subtotal ({formatARS(subtotalCents)}).
@@ -969,6 +1118,15 @@ export function QuickSale({
         open={Boolean(weighing)}
         product={weighing?.product ?? null}
       />
+      {fiscal?.configured && fiscal.emitterTaxCondition ? (
+        <InvoiceRecipientDialog
+          emitterTaxCondition={fiscal.emitterTaxCondition}
+          onConfirm={setInvoiceRecipient}
+          onOpenChange={setRecipientDialogOpen}
+          open={recipientDialogOpen}
+          value={invoiceRecipient}
+        />
+      ) : null}
     </div>
   );
 }

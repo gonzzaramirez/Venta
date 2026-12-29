@@ -1,4 +1,3 @@
-import 'server-only';
 import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { withTenant } from '@/db';
@@ -6,7 +5,6 @@ import { auditLog, fiscalConfigs, invoiceSequences, invoices, sales } from '@/db
 import {
   buildAfipQrUrl,
   formatInvoiceNumber,
-  normalizeCuit,
   resolveCreditNoteType,
   resolveInvoiceType,
   splitVatFromTotal,
@@ -15,10 +13,10 @@ import {
 } from '@/lib/arca-rules';
 import { decryptSecret } from '@/lib/crypto';
 import { argentinaDateKey, argentinaEndOfDay, shiftDateKey } from '@/lib/format';
+import { parseInvoiceRecipient } from '@/lib/invoice-recipient';
 
 export type RecipientFiscalData = {
   taxCondition?: TaxCondition;
-  docType?: number;
   docNumber?: string | null;
   name?: string | null;
 };
@@ -145,10 +143,14 @@ export async function issueInvoiceForSale(input: {
       .limit(1);
     if (existing) return existing;
 
-    const recipientCondition: TaxCondition = recipient?.taxCondition ?? 'consumidor_final';
+    const parsedRecipient = parseInvoiceRecipient({
+      taxCondition: recipient?.taxCondition ?? 'consumidor_final',
+      docNumber: recipient?.docNumber ?? null,
+      name: recipient?.name ?? null,
+    });
     const { invoiceType, cbteTipo } = resolveInvoiceType(
       config.taxCondition as TaxCondition,
-      recipientCondition,
+      parsedRecipient.taxCondition,
     );
     const { netCents, vatCents } = splitVatFromTotal(sale.totalCents, invoiceType);
 
@@ -200,9 +202,8 @@ export async function issueInvoiceForSale(input: {
     });
 
     const now = new Date();
-    const customerDocNumber = recipient?.docNumber ? normalizeCuit(recipient.docNumber) : null;
-    const customerDocType =
-      recipient?.docType ?? (customerDocNumber && customerDocNumber.length === 11 ? 80 : 99);
+    const customerDocNumber = parsedRecipient.docNumber;
+    const customerDocType = parsedRecipient.docType;
 
     const qrPayload = authResult.ok
       ? buildAfipQrUrl({
@@ -235,7 +236,9 @@ export async function issueInvoiceForSale(input: {
         vatCents,
         customerDocType,
         customerDocNumber,
-        customerName: recipient?.name?.trim() || 'Consumidor Final',
+        customerName:
+          parsedRecipient.name ??
+          (parsedRecipient.taxCondition === 'consumidor_final' ? 'Consumidor Final' : null),
         qrPayload,
         errorMessage: authResult.ok ? null : authResult.error,
         attempts: 1,

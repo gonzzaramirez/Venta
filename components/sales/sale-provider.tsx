@@ -2,10 +2,12 @@
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { SaleDialog } from '@/components/sales/sale-dialog';
+import type { PosFiscalInfo } from '@/lib/invoice-recipient';
 import type { PosProduct } from '@/lib/pos';
 
 const SaleContext = createContext<{
   cashOpen: boolean;
+  fiscal: PosFiscalInfo;
   openSale: () => void;
   products: PosProduct[];
 } | null>(null);
@@ -19,22 +21,30 @@ export function useSale() {
 export function SaleProvider({
   products,
   cashOpen,
+  fiscal,
   children,
 }: {
   products: PosProduct[];
   cashOpen: boolean;
+  fiscal: PosFiscalInfo;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const value = useMemo(
-    () => ({ cashOpen, openSale: () => setOpen(true), products }),
-    [cashOpen, products],
+    () => ({ cashOpen, fiscal, openSale: () => setOpen(true), products }),
+    [cashOpen, fiscal, products],
   );
 
   return (
     <SaleContext.Provider value={value}>
       {children}
-      <SaleDialog cashOpen={cashOpen} onOpenChange={setOpen} open={open} products={products} />
+      <SaleDialog
+        cashOpen={cashOpen}
+        fiscal={fiscal}
+        onOpenChange={setOpen}
+        open={open}
+        products={products}
+      />
     </SaleContext.Provider>
   );
 }

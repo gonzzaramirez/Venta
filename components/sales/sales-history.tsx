@@ -8,6 +8,13 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MethodChip } from '@/components/ui/data';
 import { CancelSaleButton } from '@/components/sales/cancel-sale-dialog';
+import { InvoiceSaleButton } from '@/components/sales/invoice-sale-button';
+import {
+  formatInvoiceNumber,
+  INVOICE_TYPE_LABELS,
+  type InvoiceType,
+  type TaxCondition,
+} from '@/lib/arca-rules';
 import {
   argentinaDateKey,
   formatARS,
@@ -27,6 +34,15 @@ export type HistoryItem = {
   subtotalCents: number;
 };
 
+export type HistorySaleInvoice = {
+  id: string;
+  invoiceType: string;
+  pointOfSale: number;
+  number: number;
+  status: string;
+  cae: string | null;
+};
+
 export type HistorySale = {
   id: string;
   number: number;
@@ -37,6 +53,7 @@ export type HistorySale = {
   cashier: string;
   payments: Array<{ method: string; amountCents: number }>;
   items: HistoryItem[];
+  invoice?: HistorySaleInvoice | null;
 };
 
 type Period = 'today' | 'yesterday' | '7d' | '30d' | 'all';
@@ -61,9 +78,15 @@ function matchesPeriod(soldAtIso: string, period: Period, todayKey: string): boo
 export function SalesHistory({
   sales,
   canCancelSales = false,
+  canInvoice = false,
+  canViewInvoices = false,
+  fiscal = null,
 }: {
   sales: HistorySale[];
   canCancelSales?: boolean;
+  canInvoice?: boolean;
+  canViewInvoices?: boolean;
+  fiscal?: { emitterTaxCondition: TaxCondition } | null;
 }) {
   const [period, setPeriod] = useState<Period>('7d');
   const [query, setQuery] = useState('');
@@ -210,6 +233,9 @@ export function SalesHistory({
                   return (
                     <GroupRows
                       canCancelSales={canCancelSales}
+                      canInvoice={canInvoice}
+                      canViewInvoices={canViewInvoices}
+                      fiscal={fiscal}
                       key={group.label}
                       label={group.label}
                       onToggle={setOpen}
@@ -244,6 +270,9 @@ function GroupRows({
   open,
   onToggle,
   canCancelSales,
+  canInvoice,
+  canViewInvoices,
+  fiscal,
 }: {
   label: string;
   sales: HistorySale[];
@@ -251,6 +280,9 @@ function GroupRows({
   open: string | null;
   onToggle: (id: string | null) => void;
   canCancelSales: boolean;
+  canInvoice: boolean;
+  canViewInvoices: boolean;
+  fiscal: { emitterTaxCondition: TaxCondition } | null;
 }) {
   return (
     <>
@@ -290,6 +322,17 @@ function GroupRows({
                   <Badge className="ml-1.5" variant="destructive">
                     Anulada
                   </Badge>
+                ) : null}
+                {sale.invoice ? (
+                  sale.invoice.status === 'issued' ? (
+                    <Badge className="ml-1.5" variant="ok">
+                      Facturada
+                    </Badge>
+                  ) : (
+                    <Badge className="ml-1.5" variant="warn">
+                      Factura pendiente
+                    </Badge>
+                  )
                 ) : null}
               </td>
               <td className="nums px-3 py-2 text-muted-foreground">{formatTime(sale.soldAt)}</td>
@@ -383,6 +426,33 @@ function GroupRows({
                           <Printer className="size-3.5" />
                           Reimprimir
                         </Link>
+                        {sale.invoice ? (
+                          canViewInvoices ? (
+                            <Link
+                              className={buttonVariants({ size: 'xs', variant: 'outline' })}
+                              href={`/facturacion/${sale.invoice.id}`}
+                            >
+                              {INVOICE_TYPE_LABELS[sale.invoice.invoiceType as InvoiceType] ??
+                                'Factura'}{' '}
+                              {formatInvoiceNumber(sale.invoice.pointOfSale, sale.invoice.number)}
+                            </Link>
+                          ) : (
+                            <span className="text-[12px] text-muted-foreground">
+                              {INVOICE_TYPE_LABELS[sale.invoice.invoiceType as InvoiceType] ??
+                                'Factura'}{' '}
+                              {formatInvoiceNumber(sale.invoice.pointOfSale, sale.invoice.number)}
+                            </span>
+                          )
+                        ) : sale.status !== 'cancelled' && canInvoice && fiscal ? (
+                          <InvoiceSaleButton
+                            emitterTaxCondition={fiscal.emitterTaxCondition}
+                            saleId={sale.id}
+                            saleNumber={sale.number}
+                            size="xs"
+                            totalCents={sale.totalCents}
+                            variant="outline"
+                          />
+                        ) : null}
                         {canCancelSales && sale.status !== 'cancelled' ? (
                           <CancelSaleButton
                             saleId={sale.id}

@@ -10,6 +10,7 @@ import { categories, products, tenants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth-context';
 import { getShellStatus } from '@/lib/insights';
 import { hasPermission } from '@/lib/permissions';
+import { getPosFiscalInfo } from '@/lib/pos-fiscal';
 
 export const instant = false;
 
@@ -25,7 +26,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),
   );
 
-  const status = await getShellStatus(tenantId);
+  const [status, fiscalInfo] = await Promise.all([
+    getShellStatus(tenantId),
+    getPosFiscalInfo(tenantId),
+  ]);
+  const fiscal = {
+    ...fiscalInfo,
+    canViewInvoices: hasPermission(ctx.role, 'reports:view'),
+  };
 
   const quickProducts = await withTenant(tenantId, (tx) =>
     tx
@@ -49,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <SaleProvider cashOpen={status.cash.open} products={quickProducts}>
+    <SaleProvider cashOpen={status.cash.open} fiscal={fiscal} products={quickProducts}>
       <SidebarProvider>
         <AppSidebar
           cash={{

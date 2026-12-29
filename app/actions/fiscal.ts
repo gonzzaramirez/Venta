@@ -9,9 +9,19 @@ import {
   issueInvoiceForSale,
   retryPendingInvoice,
 } from '@/lib/arca';
-import { normalizeCuit, type TaxCondition } from '@/lib/arca-rules';
+import {
+  formatInvoiceNumber,
+  INVOICE_TYPE_LABELS,
+  normalizeCuit,
+  type InvoiceType,
+  type TaxCondition,
+} from '@/lib/arca-rules';
 import { requireActionContext } from '@/lib/auth-context';
 import { encryptSecret } from '@/lib/crypto';
+import { userFacingErrorMessage } from '@/lib/error-message';
+import { parseInvoiceRecipient } from '@/lib/invoice-recipient';
+import { isRedirectError } from '@/lib/router-errors';
+import type { ActionResult } from '@/lib/action-result';
 
 export async function saveFiscalConfig(formData: FormData) {
   const ctx = await requireActionContext('fiscal:manage');
@@ -93,28 +103,63 @@ export async function saveFiscalConfig(formData: FormData) {
   revalidatePath('/integraciones');
 }
 
-export async function issueInvoiceAction(formData: FormData) {
-  const ctx = await requireActionContext('reports:view');
-  const saleId = String(formData.get('saleId') ?? '').trim();
-  if (!saleId) throw new Error('Venta inválida');
+export async function issueInvoiceAction(formData: FormData): Promise<ActionResult> {
+  try {
+    const ctx = await requireActionContext('sales:create');
+    const saleId = String(formData.get('saleId') ?? '').trim();
+    if (!saleId) throw new Error('Venta inválida');
 
-  const rawCond = String(formData.get('recipientTaxCondition') ?? 'consumidor_final');
-  const taxCondition: TaxCondition =
-    rawCond === 'responsable_inscripto' || rawCond === 'monotributo' || rawCond === 'exento'
-      ? rawCond
-      : 'consumidor_final';
-  const docNumber = String(formData.get('recipientDocNumber') ?? '').trim() || null;
-  const name = String(formData.get('recipientName') ?? '').trim() || null;
+    const recipient = parseInvoiceRecipient({
+      taxCondition: String(formData.get('recipientTaxCondition') ?? 'consumidor_final'),
+      docNumber: String(formData.get('recipientDocNumber') ?? ''),
+      name: String(formData.get('recipientName') ?? ''),
+    });
 
-  await issueInvoiceForSale({
-    tenantId: ctx.tenantId,
-    userId: ctx.user.id,
-    saleId,
-    recipient: { taxCondition, docNumber, name },
-  });
+    const invoice = await issueInvoiceForSale({
+      tenantId: ctx.tenantId,
+      userId: ctx.user.id,
+      saleId,
+      recipient: {
+        taxCondition: recipient.taxCondition,
+        docNumber: recipient.docNumber,
+        name: recipient.name,
+      },
+    });
 
-  revalidatePath('/facturacion');
-  revalidatePath('/ventas/historial');
+    revalidatePath('/facturacion');
+    revalidatePath('/ventas/historial');
+    revalidatePath(`/ventas/${saleId}/ticket`);
+    revalidatePath('/ventas');
+    revalidatePath('/');
+
+    const voucherLabel = `${INVOICE_TYPE_LABELS[invoice.invoiceType as InvoiceType] ?? 'Comprobante'} ${formatInvoiceNumber(invoice.pointOfSale, invoice.number)}`;
+
+    if (invoice.status !== 'issued') {
+      return {
+        ok: false,
+        title: 'Comprobante pendiente de emisión',
+        description:
+          invoice.errorMessage ??
+          `${voucherLabel} quedó en cola para reintentar desde Facturación.`,
+      };
+    }
+
+    return {
+      ok: true,
+      title: `${voucherLabel} emitida`,
+      description: invoice.cae ? `CAE ${invoice.cae}` : undefined,
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      ok: false,
+      title: 'No se pudo emitir el comprobante',
+      description: userFacingErrorMessage(
+        error,
+        'Revisá los datos del receptor y la configuración fiscal.',
+      ),
+    };
+  }
 }
 
 export async function issueCreditNoteAction(formData: FormData) {

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { QuickSale } from '@/components/sales/quick-sale';
+import type { PosFiscalInfo } from '@/lib/invoice-recipient';
 import type { PosProduct } from '@/lib/pos';
 import {
   Dialog,
@@ -15,11 +16,13 @@ import {
 export function SaleDialog({
   products,
   cashOpen,
+  fiscal,
   open,
   onOpenChange,
 }: {
   products: PosProduct[];
   cashOpen: boolean;
+  fiscal: PosFiscalInfo;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }) {
@@ -48,7 +51,12 @@ export function SaleDialog({
           </Link>
         </DialogHeader>
         <div className="min-h-0 overflow-y-auto">
-          <QuickSale cashOpen={cashOpen} onClose={() => onOpenChange(false)} products={products} />
+          <QuickSale
+            cashOpen={cashOpen}
+            fiscal={fiscal}
+            onClose={() => onOpenChange(false)}
+            products={products}
+          />
         </div>
       </DialogContent>
     </Dialog>

@@ -1,9 +1,17 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { connection } from 'next/server';
 import { PageHeader } from '@/components/layout/page-header';
 import { SalesHistory, type HistorySale } from '@/components/sales/sales-history';
 import { withTenant } from '@/db';
-import { saleItems, salePayments, sales, users } from '@/db/schema';
+import {
+  fiscalConfigs,
+  invoices,
+  saleItems,
+  salePayments,
+  sales,
+  users,
+} from '@/db/schema';
+import type { TaxCondition } from '@/lib/arca-rules';
 import { requirePageContext } from '@/lib/auth-context';
 import { hasPermission } from '@/lib/permissions';
 
@@ -14,6 +22,8 @@ export default async function SalesHistoryPage() {
   const ctx = await requirePageContext('sales:view');
   const tenantId = ctx.tenantId;
   const canCancelSales = hasPermission(ctx.role, 'sales:cancel');
+  const canInvoice = hasPermission(ctx.role, 'sales:create');
+  const canViewInvoices = hasPermission(ctx.role, 'reports:view');
 
   const rows = await withTenant(tenantId, (tx) =>
     tx
@@ -35,9 +45,21 @@ export default async function SalesHistoryPage() {
   );
 
   const ids = rows.map((row) => row.id);
-  const { items: itemRows, payments: paymentRows } = await withTenant(tenantId, async (tx) => {
-    if (ids.length === 0) return { items: [], payments: [] };
-    const [items, payments] = await Promise.all([
+  const {
+    items: itemRows,
+    payments: paymentRows,
+    invoiceRows,
+    fiscalConfig,
+  } = await withTenant(tenantId, async (tx) => {
+    const [fiscal] = await tx
+      .select({ taxCondition: fiscalConfigs.taxCondition })
+      .from(fiscalConfigs)
+      .where(eq(fiscalConfigs.tenantId, tenantId))
+      .limit(1);
+    if (ids.length === 0) {
+      return { items: [], payments: [], invoiceRows: [], fiscalConfig: fiscal ?? null };
+    }
+    const [items, payments, invoiceList] = await Promise.all([
       tx
         .select({
           saleId: saleItems.saleId,
@@ -56,9 +78,34 @@ export default async function SalesHistoryPage() {
         })
         .from(salePayments)
         .where(and(eq(salePayments.tenantId, tenantId), inArray(salePayments.saleId, ids))),
+      tx
+        .select({
+          id: invoices.id,
+          saleId: invoices.saleId,
+          invoiceType: invoices.invoiceType,
+          pointOfSale: invoices.pointOfSale,
+          number: invoices.number,
+          status: invoices.status,
+          cae: invoices.cae,
+        })
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.tenantId, tenantId),
+            inArray(invoices.saleId, ids),
+            isNull(invoices.creditNoteOfInvoiceId),
+          ),
+        ),
     ]);
-    return { items, payments };
+    return {
+      items,
+      payments,
+      invoiceRows: invoiceList,
+      fiscalConfig: fiscal ?? null,
+    };
   });
+
+  const invoiceBySale = new Map(invoiceRows.map((inv) => [inv.saleId, inv]));
 
   const itemsBySale = new Map<string, HistorySale['items']>();
   for (const item of itemRows) {
@@ -89,15 +136,22 @@ export default async function SalesHistoryPage() {
     cashier: row.cashier ?? row.cashierEmail ?? 'Sin nombre',
     payments: paymentsBySale.get(row.id) ?? [],
     items: itemsBySale.get(row.id) ?? [],
+    invoice: invoiceBySale.get(row.id) ?? null,
   }));
 
   return (
     <div className="mx-auto max-w-[1160px]">
       <PageHeader
-        description="Buscá por número, cajero o producto. Reimprimí cualquier ticket o anulá una venta desde su detalle."
+        description="Buscá por número, cajero o producto. Reimprimí el ticket, facturá una venta o anulala desde su detalle."
         title="Ventas · Historial"
       />
-      <SalesHistory canCancelSales={canCancelSales} sales={data} />
+      <SalesHistory
+        canCancelSales={canCancelSales}
+        canInvoice={canInvoice}
+        canViewInvoices={canViewInvoices}
+        fiscal={fiscalConfig ? { emitterTaxCondition: fiscalConfig.taxCondition as TaxCondition } : null}
+        sales={data}
+      />
     </div>
   );
 }

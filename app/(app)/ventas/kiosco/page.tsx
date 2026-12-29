@@ -6,17 +6,24 @@ import { QuickSale } from '@/components/sales/quick-sale';
 import { buttonVariants } from '@/components/ui/button';
 import { requirePageContext } from '@/lib/auth-context';
 import { hasOpenCashSession } from '@/lib/cash';
+import { hasPermission } from '@/lib/permissions';
 import { loadPosCatalog } from '@/lib/pos-catalog';
+import { getPosFiscalInfo } from '@/lib/pos-fiscal';
 
 export const instant = false;
 
 export default async function KioskSalePage() {
   await connection();
   const ctx = await requirePageContext('sales:create');
-  const [catalog, cashOpen] = await Promise.all([
+  const [catalog, cashOpen, fiscalInfo] = await Promise.all([
     loadPosCatalog(ctx.tenantId),
     hasOpenCashSession(ctx.tenantId),
+    getPosFiscalInfo(ctx.tenantId),
   ]);
+  const fiscal = {
+    ...fiscalInfo,
+    canViewInvoices: hasPermission(ctx.role, 'reports:view'),
+  };
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -30,7 +37,7 @@ export default async function KioskSalePage() {
           </Link>
         }
       />
-      <QuickSale cashOpen={cashOpen} products={catalog} variant="page" />
+      <QuickSale cashOpen={cashOpen} fiscal={fiscal} products={catalog} variant="page" />
     </div>
   );
 }

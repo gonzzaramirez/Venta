@@ -7,6 +7,10 @@ import { fiscalConfigs, invoices, salePayments } from '@/db/schema';
 import { issueCreditNoteForInvoice, issueInvoiceForSale } from '@/lib/arca';
 import { requireActionContext } from '@/lib/auth-context';
 import { userFacingErrorMessage } from '@/lib/error-message';
+import {
+  parseInvoiceRecipient,
+  type ParsedInvoiceRecipient,
+} from '@/lib/invoice-recipient';
 import { isRedirectError } from '@/lib/router-errors';
 import { parseMoneyCents } from '@/lib/money-validation';
 import {
@@ -18,6 +22,20 @@ import {
 } from '@/lib/sales';
 import { isPaymentMethod } from '@/lib/sales-validation';
 
+export type SaleInvoiceResult =
+  | { requested: false }
+  | {
+      requested: true;
+      ok: boolean;
+      status: string;
+      invoiceId?: string;
+      invoiceType?: string;
+      pointOfSale?: number;
+      number?: number;
+      cae?: string | null;
+      error?: string | null;
+    };
+
 export type CreateSaleResult =
   | {
       ok: true;
@@ -25,6 +43,7 @@ export type CreateSaleResult =
       saleNumber: number;
       totalCents: number;
       changeCents: number;
+      invoice: SaleInvoiceResult;
     }
   | { ok: false; error: string };
 
@@ -96,6 +115,39 @@ export async function createSale(formData: FormData): Promise<CreateSaleResult> 
     }
     const clientSaleId = rawClientSaleId ? rawClientSaleId.toLowerCase() : null;
 
+    // Facturación opcional por venta (casilla "Facturar esta venta" del mostrador).
+    const rawInvoice = String(formData.get('invoice') ?? '').trim();
+    const invoiceRequested = rawInvoice === 'true' || rawInvoice === 'on';
+    let invoiceRecipient: ParsedInvoiceRecipient | null = null;
+    if (invoiceRequested) {
+      try {
+        invoiceRecipient = parseInvoiceRecipient({
+          taxCondition: String(formData.get('invoiceTaxCondition') ?? 'consumidor_final'),
+          docNumber: String(formData.get('invoiceDocNumber') ?? ''),
+          name: String(formData.get('invoiceName') ?? ''),
+        });
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'Revisá los datos del receptor de la factura.',
+        };
+      }
+      const [fiscal] = await withTenant(tenantId, (tx) =>
+        tx
+          .select({ id: fiscalConfigs.id })
+          .from(fiscalConfigs)
+          .where(eq(fiscalConfigs.tenantId, tenantId))
+          .limit(1),
+      );
+      if (!fiscal) {
+        return {
+          ok: false,
+          error:
+            'Configurá los datos fiscales en Facturación antes de facturar, o destildá "Facturar esta venta".',
+        };
+      }
+    }
+
     const sale = await registerSale({
       tenantId,
       userId: ctx.user.id,
@@ -122,13 +174,44 @@ export async function createSale(formData: FormData): Promise<CreateSaleResult> 
       ]),
     );
 
-    // Optional automatic ARCA invoicing (best-effort; never blocks checkout).
-    try {
-      if (fiscalRows[0]?.autoIssueOnSale) {
-        await issueInvoiceForSale({ tenantId, userId: ctx.user.id, saleId: sale.id });
+    // Emisión de comprobante: por casilla de esta venta o por emisión automática configurada.
+    // Nunca bloquea el cobro ya registrado: si falla, la venta queda y el error se informa.
+    let invoice: SaleInvoiceResult = { requested: false };
+    const shouldIssueInvoice = invoiceRequested || Boolean(fiscalRows[0]?.autoIssueOnSale);
+    if (shouldIssueInvoice) {
+      try {
+        const issued = await issueInvoiceForSale({
+          tenantId,
+          userId: ctx.user.id,
+          saleId: sale.id,
+          recipient:
+            invoiceRequested && invoiceRecipient
+              ? {
+                  taxCondition: invoiceRecipient.taxCondition,
+                  docNumber: invoiceRecipient.docNumber,
+                  name: invoiceRecipient.name,
+                }
+              : undefined,
+        });
+        invoice = {
+          requested: true,
+          ok: issued.status === 'issued',
+          status: issued.status,
+          invoiceId: issued.id,
+          invoiceType: issued.invoiceType,
+          pointOfSale: issued.pointOfSale,
+          number: issued.number,
+          cae: issued.cae,
+          error: issued.errorMessage,
+        };
+      } catch (error) {
+        invoice = {
+          requested: true,
+          ok: false,
+          status: 'failed',
+          error: userFacingErrorMessage(error, 'No se pudo emitir el comprobante.'),
+        };
       }
-    } catch {
-      // Errors are queued or retried manually in /facturacion.
     }
 
     const cashDueCents = persistedPayments
@@ -147,6 +230,7 @@ export async function createSale(formData: FormData): Promise<CreateSaleResult> 
       saleNumber: sale.number,
       totalCents: sale.totalCents,
       changeCents,
+      invoice,
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -162,7 +246,13 @@ export async function createSale(formData: FormData): Promise<CreateSaleResult> 
 export async function createSaleInline(formData: FormData) {
   const result = await createSale(formData);
   if (!result.ok) throw new Error(result.error);
-  return { number: result.saleNumber, totalCents: result.totalCents, saleId: result.saleId, changeCents: result.changeCents };
+  return {
+    number: result.saleNumber,
+    totalCents: result.totalCents,
+    saleId: result.saleId,
+    changeCents: result.changeCents,
+    invoice: result.invoice,
+  };
 }
 
 export async function cancelSaleAction(formData: FormData): Promise<CancelSaleResult> {
